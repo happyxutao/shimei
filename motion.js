@@ -72,11 +72,11 @@
 
   // Leave the matching still in place until the browser actually plays a frame.
   // Mobile WebViews can force even muted inline video into a native player.
-  // Keep the existing tide photo and the normal scene timer on phones.
+  // Use an image layer on phones. The underlying photo covers loading, pause and errors.
   const touchScreen=matchMedia('(pointer: coarse)')
   const mobileDevice=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)
-  const usePhoto=()=>mobileDevice || touchScreen.matches || phoneCover.matches
+  const useWebP=()=>mobileDevice || touchScreen.matches || phoneCover.matches
   const sea=document.createElement('video')
   sea.muted=true
   sea.defaultMuted=true
@@ -88,15 +88,33 @@
   sea.preload='none'
   sea.loop=true
   sea.onplaying=()=>{
-    if(usePhoto() || slide!==1 || !canRun()){sea.pause();return}
+    if(useWebP() || slide!==1 || !canRun()){sea.pause();return}
     sea.classList.add('ready')
   }
   sea.onerror=()=>sea.classList.remove('ready')
+  const waves=new Image()
+  waves.alt=''
+  waves.className='sea'
+  waves.onload=()=>{
+    if(waves.isConnected && slide===1 && useWebP() && canRun())
+      waves.classList.add('ready')
+  }
+  function hideWaves(){
+    waves.classList.remove('ready')
+    waves.remove()
+    waves.removeAttribute('src')
+  }
+  waves.onerror=hideWaves
   function syncSea(play){
-    if(usePhoto()){
+    if(!play || slide!==1 || !useWebP())hideWaves()
+    if(useWebP()){
       if(!sea.paused)sea.pause()
       sea.classList.remove('ready')
       if(sea.isConnected)sea.remove()
+      if(play && slide===1 && !waves.isConnected){
+        document.getElementById('vista').after(waves)
+        waves.src='assets/tide-phone.webp'
+      }
       return
     }
     if(!play || slide!==1){
@@ -262,6 +280,13 @@
     let previous=document.getElementById('vista')
     if(slide===1){
       sea.pause()
+      if(waves.classList.contains('ready') && enabled() && previous.animate){
+        const fading=waves.cloneNode()
+        hideWaves()
+        previous.replaceWith(fading)
+        previous=fading
+        previous.dataset.scene='1'
+      }else hideWaves()
       // Use the final displayed frame for the dissolve, never a rewind.
       if(sea.classList.contains('ready') && sea.readyState>=2 && enabled() && previous.animate){
         const still=document.createElement('canvas')
