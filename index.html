@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#faf9f5">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>拾美 · 生活美学手记</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<body>
+<header><div class="wrap top">
+<button id="brand" aria-label="拾美首页"><svg viewBox="0 0 54 48" width="49" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="33" cy="12" r="5" fill="#c28758" stroke="none"/><path d="M2 32Q13 27 22 14Q30 26 49 31M5 36Q16 34 26 25M17 39Q29 32 36 32T51 35M32 39Q39 36 46 38M29 20L39 24L43 21L52 29"/></svg>拾美</button>
+<nav><button data-page="0">手记</button><button data-page="1">美学图鉴</button><button data-page="2">收藏</button></nav>
+<div class="tools"><button id="search" aria-label="搜索" data-icon="search"></button><button id="sync" aria-label="同步与备份" data-icon="cloud"></button><button class="primary" id="create"><i data-icon="plus"></i>记录此刻</button></div>
+</div></header>
+<main class="wrap">
+<section id="hero">
+<img id="vista" alt="">
+<svg id="birds" viewBox="0 0 190 70" fill="#343a32"><path id="bird" d="M0 0Q7 -1 12 4Q17 -2 26 -3Q17 0 12 7Q7 2 0 0"/><use href="#bird" transform="translate(65 22) scale(.87) rotate(-10)"/><use href="#bird" transform="translate(110 11) scale(.55)"/><use href="#bird" transform="translate(43 46) scale(.52)"/><use href="#bird" transform="translate(145 34) scale(.47)"/><use href="#bird" transform="translate(20 33) scale(.68)"/></svg>
+<div id="verse"><div class="eyebrow"><span></span> 每日一景</div><h1></h1><p></p></div>
+<div class="slides"><span id="counter"></span><button aria-label="上一景" id="prev" data-icon="left"></button><button aria-label="下一景" id="next" data-icon="right"></button></div>
+</section>
+<div class="heading"><h2 id="title"></h2><span id="count"></span><div id="views"><button aria-label="画廊视图" data-icon="grid"></button><button aria-label="时间线" data-icon="list"></button></div></div>
+<div id="query" hidden><input id="keyword" placeholder="搜索标题、文字、地点或分类…" type="search"><button id="closeSearch" data-icon="x" aria-label="关闭搜索"></button></div>
+<div id="filters"></div><div id="cards"></div>
+</main>
+<footer class="wrap"><span>拾美 &nbsp; / &nbsp; 生活美学手记</span><button id="examples"></button></footer>
+<dialog id="modal"><div id="content"></div><button id="close" aria-label="关闭" data-icon="x"></button></dialog>
+<div id="toast" role="status"></div>
+</body></html>

@@ -1,0 +1,221 @@
+const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
+const paths={
+ search:'M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
+ cloud:'M7 18H6a5 5 0 0 1 0-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8h-1M12 21V11m-4 4 4-4 4 4',
+ plus:'M5 12h14M12 5v14',left:'m15 6-6 6 6 6',right:'m9 6 6 6-6 6',x:'M6 6l12 12M6 18 18 6',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ list:'M8 5h13M8 12h13M8 19h13M3 5h.8M3 12h.8M3 19h.8',
+ heart:'M12 21 3.7 13C-2 6.7 6.2 0 12 6.5 17.8 0 26 6.7 20.3 13Z'
+}
+const icon=k=>`<svg width="21" height="21" viewBox="0 0 24 24" fill="${k==='grid'?'currentColor':'none'}" stroke="currentColor" stroke-width="${k==='grid'?'.6':'1.7'}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`
+all('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);el.title=el.ariaLabel||''})
+const cats={
+ 自然之美:'山川、湖海、森林、四季、雨雾',
+ 生活之美:'烟火气、餐桌、街巷、慢生活',
+ 心灵之美:'善意、勇气、守护、和解、自由',
+ 光影之美:'晨曦、逆光、月色、倒影、剪影',
+ 人文之美:'人物、建筑、传统、城市、手艺',
+ 艺术之美:'绘画、音乐、设计、诗歌、电影',
+ 情绪之美:'宁静、浪漫、孤独、怀旧、释怀',
+ 生命之美:'萌芽、成长、绽放、凋零、新生'
+}
+const names=Object.keys(cats), asset=n=>'assets/'+n+'.jpg'
+const scenes=[[13,'山色入暮','山一程，水一程，暮色慢慢落在心上。'],[10,'潮汐来信','海浪把今天的最后一点光，送到脚边。'],[1,'风过山野','云雾散开，山间的小路又长了一截。']]
+let slide=0
+function scene(n){
+ slide=(n+3)%3
+ const [img,t,v]=scenes[slide]
+ $('#vista').src=asset(img);$('h1').textContent=t;$('#verse p').textContent=v
+ $('#counter').innerHTML='0'+(slide+1)+' <small> / &nbsp;03</small>';$('#birds').style.display=slide?'none':''
+}
+scene(0);$('#prev').onclick=()=>scene(slide-1);$('#next').onclick=()=>scene(slide+1)
+const demo=[
+ [6,3,'海边的第一束光','清晨六点，海水漫过脚背。太阳把每一道细小的浪都镶上了金边。','海边'],
+ [5,1,'碰杯之前','好久没见的人坐在了一起。咖啡还没凉，话题已经从春天聊到了冬天。','街角咖啡馆'],
+ [0,0,'湖畔，静下来','木屋旁的小船没有动。看了很久，才发现湖里的云一直往前走。','山间湖畔'],
+ [16,7,'一朵莲的时间','昨日还是花苞，今天路过，它已把一整池的清晨托了起来。','荷塘'],
+ [15,6,'一个人的星空','熄掉手电筒，等眼睛适应夜色。一颗、两颗，然后是满天。','郊外'],
+ [4,2,'把春天分给你','邻居送来一小束黄花，用昨日的报纸包好，说是路过时想起了我。','家门口']
+].map(([img,c,title,body,place],i)=>({id:'demo'+i,img:asset(img),cat:names[c],title,body,place,date:'2026-12-'+String(14-i).padStart(2,'0'),demo:true}))
+let items=[],tab=0,cat='',line=false,hidden=localStorage.hideDemo==='1',timer
+const modal=$('#modal'),cards=$('#cards'),query=$('#keyword')
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
+function notice(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',3300)}
+function show(html){$('#content').innerHTML=html+'<div class="error" role="alert"></div>';if(!modal.open)modal.showModal();modal.scrollTop=0}
+function error(e){let m=e.message||String(e);if(modal.open)$('#content .error').textContent=m;else notice(m)}
+window.onunhandledrejection=e=>error(e.reason)
+$('#close').onclick=()=>modal.close()
+const db=new Promise((ok,no)=>{
+ const r=indexedDB.open('shimei-journal',1)
+ r.onupgradeneeded=()=>r.result.createObjectStore('entries',{keyPath:'id'})
+ r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)
+})
+async function write(rows){
+ const base=await db
+ await new Promise((ok,no)=>{
+  const tx=base.transaction('entries','readwrite')
+  tx.oncomplete=ok;tx.onabort=()=>no(new Error('保存失败，请检查浏览器存储空间'))
+  rows.forEach(r=>tx.objectStore('entries').put(r))
+ })
+ await refresh()
+}
+async function refresh(){
+ const base=await db
+ const r=base.transaction('entries').objectStore('entries').getAll()
+ items=await new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
+ render()
+}
+const like=d=>d.demo?localStorage[d.id]==='1':d.liked
+const categories=()=>[...new Set([...names,...items.filter(d=>!d.deleted).map(d=>d.cat)])]
+function render(){
+ const atlas=tab===1
+ const data=[...items.filter(d=>!d.deleted),...hidden?[]:demo].sort((a,b)=>Number(!!a.demo)-Number(!!b.demo)||b.date.localeCompare(a.date)||(b.rev||0)-(a.rev||0))
+ const filtered=data.filter(d=>(tab!==2||like(d))&&(!cat||cat===d.cat)&&[d.title,d.body,d.cat,d.place].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
+ all('nav button').forEach((b,i)=>b.classList.toggle('active',i===tab))
+ $('#title').textContent=['美学手记','美学图鉴','我的收藏'][tab]
+ $('#count').textContent=atlas?categories().length+' 类':filtered.length+' 篇'
+ $('#hero').hidden=tab!==0||!$('#query').hidden
+ $('#views').hidden=atlas
+ all('#views button').forEach((b,i)=>b.classList.toggle('active',i===Number(line)))
+ $('#filters').hidden=atlas
+ $('#examples').textContent=hidden?'显示示例手记':'隐藏示例手记'
+ const x=$('#filters').scrollLeft
+ $('#filters').innerHTML=['',...categories()].map(c=>`<button class="${c===cat?'active':''}">${esc(c||'全部')}</button>`).join('')
+ $('#filters').scrollLeft=x
+ all('#filters button').forEach((b,i)=>b.onclick=()=>{cat=i?b.textContent:'';render()})
+ cards.className=line&&!atlas?'timeline':''
+ if(atlas){
+  cards.innerHTML=categories().map(c=>`<button class="atlas"><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
+  all('.atlas').forEach(b=>b.onclick=()=>go(0,b.querySelector('h3').textContent));return
+ }
+ cards.innerHTML=filtered.map((d,i)=>`<article><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}</div>
+ <div><div class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></div><h3>${esc(d.title)}</h3><p class="snippet">${esc(d.body||d.place)}</p></div></button>
+ <button class="heart ${like(d)?'liked':''}" aria-label="${like(d)?'取消收藏':'收藏'}${esc(d.title)}">${icon('heart')}</button></article>`).join('')
+ if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit()}
+ all('article').forEach((a,i)=>{
+  const d=filtered[i]
+  a.querySelector('.open').onclick=()=>detail(d)
+  a.querySelector('.heart').onclick=async()=>{
+   if(d.demo){localStorage[d.id]=like(d)?'0':'1';render()}
+   else await write([{...d,liked:!like(d),rev:Date.now()}])
+  }
+ })
+}
+function go(n,c=''){tab=n;cat=c;query.value='';$('#query').hidden=true;render();$('#filters').scrollLeft=0;if(cat)$('#filters .active')?.scrollIntoView({block:'nearest',inline:'center'})}
+all('nav button').forEach((b,i)=>b.onclick=()=>go(i))
+$('#brand').onclick=()=>go(0)
+all('#views button').forEach((b,i)=>b.onclick=()=>{line=!!i;render()})
+$('#examples').onclick=()=>{hidden=!hidden;localStorage.hideDemo=hidden?'1':'0';render()}
+$('#search').onclick=()=>{if(tab===1)go(0);$('#query').hidden=false;render();query.focus()}
+query.oninput=render;$('#closeSearch').onclick=()=>go(tab,cat)
+function detail(d){
+ show(`${d.img?'<img class="detail" alt="" src="'+esc(d.img)+'">':''}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2><p>${esc(d.body)}</p><div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`)
+ $('#edit').onclick=()=>edit(d.demo?{cat:d.cat}:d)
+ if(!d.demo)$('#del').onclick=async()=>{if(confirm('确定删除这篇手记？下次同步也会删除云端副本。')){await write([{id:d.id,deleted:true,rev:Date.now()}]);modal.close();notice('手记已删除')}}
+}
+async function photo(file){
+ const bmp=await createImageBitmap(file),canvas=document.createElement('canvas')
+ const scale=Math.min(1,1600/Math.max(bmp.width,bmp.height))
+ canvas.width=Math.max(1,bmp.width*scale);canvas.height=Math.max(1,bmp.height*scale)
+ const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close()
+ for(const q of [.84,.72,.58,.42,.25]){
+  const img=canvas.toDataURL('image/jpeg',q)
+  if(img.length<900000)return img
+ }
+ throw Error('照片过大，请换一张')
+}
+$('#create').onclick=()=>edit()
+function edit(d={}){
+ let img=d.img||''
+ show(`<form class="pad" id="entry"><h2>${d.id?'编辑手记':'记录此刻'}</h2>
+ <label class="upload"><img id="preview" alt=""><span>＋ 添加一张照片（可选）</span><input id="photo" type="file" accept="image/*"></label><button class="hint" id="remove" type="button">移除照片</button>
+ <label>标题<input name="title" maxlength="80" required placeholder="给这个瞬间取个名字" value="${esc(d.title)}"></label>
+ <label>随记<textarea name="body" rows="3" maxlength="12000" placeholder="什么让你停下了脚步？">${esc(d.body)}</textarea></label>
+ <div class="row"><label>美学分类<select name="cat">${categories().map(c=>`<option ${c===(d.cat||cat)?'selected':''}>${esc(c)}</option>`).join('')}<option value="">＋ 自定义分类</option></select></label>
+ <label>日期<input name="date" type="date" required value="${esc(d.date||today())}"></label></div>
+ <input hidden name="custom" placeholder="分类名称" maxlength="18">
+ <label>地点<input name="place" maxlength="80" placeholder="可选" value="${esc(d.place)}"></label>
+ <div class="row"><button class="primary" id="save">保存手记</button><span class="hint">保存在此浏览器，可手动同步</span></div></form>`)
+ const f=$('#entry'),file=$('#photo'),save=$('#save')
+ f.elements.cat.onchange=()=>{f.elements.custom.hidden=!!f.elements.cat.value;f.elements.custom.required=!f.elements.cat.value}
+ function preview(){if(img)$('#preview').src=img;else $('#preview').removeAttribute('src');$('#remove').hidden=!img}
+ preview();$('#remove').onclick=()=>{file.value='';img='';preview()}
+ file.onchange=async()=>{if(!file.files.length)return;save.disabled=file.disabled=true;try{const v=await photo(file.files[0]);if(f.isConnected){img=v;preview()}}catch{error(Error('无法读取，请选择 JPG、PNG 或 WebP 图片'))}finally{save.disabled=file.disabled=false}}
+ f.onsubmit=async e=>{
+  e.preventDefault()
+  const val=k=>f.elements[k].value.trim(),c=val('cat')||val('custom')
+  if(!val('title')||!c||c==='全部')return error(Error('请填写标题和有效分类'))
+  save.disabled=true
+  try{await write([{id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);modal.close();go(0);notice('已保存到此浏览器')}finally{save.disabled=false}
+ }
+}
+refresh()
+function validate(d){
+ if(!d||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.test(d.id)||!Number.isSafeInteger(d.rev)||d.rev<1)throw Error('记录格式无效')
+ if(d.deleted===true)return {id:d.id,rev:d.rev,deleted:true}
+ if(!['title','body','place','date','cat','img'].every(k=>typeof d[k]==='string')||!d.title.trim()||!d.cat.trim()||!/^\d{4}-\d\d-\d\d$/.test(d.date)||(d.img&&!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.img)))throw Error('手记或图片格式无效')
+ return {id:d.id,rev:d.rev,title:d.title,body:d.body,place:d.place,cat:d.cat,date:d.date,img:d.img,liked:!!d.liked}
+}
+function exportFile(){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));a.download='拾美-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+$('#sync').onclick=()=>{
+ show(`<div class="pad"><h2>同步与备份</h2><p>本机有 ${items.filter(d=>!d.deleted).length} 篇个人手记</p><p class="hint">手记默认只存在当前浏览器。清理网站数据或更换设备前，请先备份。示例不参与同步。</p>
+ <div class="row"><button class="secondary" id="out">导出备份</button><button class="secondary" id="in">导入备份</button><input type="file" id="import" accept=".json" hidden></div>
+ <hr><h3>GitHub 私有同步</h3><p class="hint">仅限站主。与私有仓库 happyxutao/shimei-journal 双向合并。每台设备都需点击同步，同一篇以最后修改为准，包括删除。照片和文字会保留在 Git 历史中。</p>
+ <details><summary>首次连接指南</summary><p class="hint">在 <a href="https://github.com/settings/personal-access-tokens/new?name=Shimei&amp;contents=write" target="_blank" rel="noopener noreferrer">GitHub 创建细粒度令牌</a>，选择 Only select repositories，仅勾选 shimei-journal，授予 Contents 读写权限。请勿授权全部仓库。将令牌放在密码管理器中，勿发到聊天。<br><br>在另一台设备打开本站，用同样方式同步即可读取手记。同步前建议先导出备份。</p></details>
+ <label>访问令牌（仅本次使用）<input type="password" id="token" autocomplete="off" placeholder="github_pat_…"></label>
+ <div class="row"><button class="primary" id="merge">立即同步</button><span class="hint" id="result"></span></div></div>`)
+ $('#out').onclick=exportFile;$('#in').onclick=()=>$('#import').click()
+ $('#import').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return
+  const rows=JSON.parse(await file.text()).map(validate).filter(d=>!d.deleted&& !items.some(r=>r.id===d.id&&!r.deleted&&r.rev>=d.rev))
+  if(!rows.length)return error(Error('没有需要导入的记录'))
+  if(confirm('合并 '+rows.length+' 篇手记？将恢复已删除的条目，保留当前较新的版本。')){
+   await write(rows.map(d=>items.some(r=>r.id===d.id&&r.deleted)?{...d,rev:Date.now()}:d));modal.close();go(0);notice('备份已导入')
+  }
+ }
+ $('#merge').onclick=async()=>{
+  const field=$('#token'),key=field.value.trim(),b=$('#merge'),status=$('#result')
+  if(!key.startsWith('github_pat_'))return error(Error('请使用仅授权私有手记仓库的细粒度令牌'))
+  field.value='';b.disabled=true;$('#close').disabled=true;modal.oncancel=e=>e.preventDefault()
+  $('.error').textContent='';status.textContent='正在核对云端…'
+  try{await syncData(key,status);modal.close();go(0);notice('同步完成')}catch(e){error(e);status.textContent=''}finally{b.disabled=false;$('#close').disabled=false;modal.oncancel=null}
+ }
+}
+modal.onclose=()=>{$('#content').replaceChildren()}
+async function syncData(token,status){
+ async function request(path='',body){
+  const res=await fetch('https://api.github.com/repos/happyxutao/shimei-journal'+path,{
+   headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'},cache:'no-store',redirect:'error',method:body?'PUT':'GET',body:body&&JSON.stringify(body),signal:AbortSignal.timeout(30000)})
+  if(!res.ok)throw Error(res.status===409?'云端内容有变，请重试同步':'同步失败 ('+res.status+')，请检查私有仓库和令牌权限后重试')
+  return res.json()
+ }
+ const repo=await request()
+ if(repo.private!==true||repo.full_name!=='happyxutao/shimei-journal')throw Error('仓库非私有，已停止同步')
+ const tree=await request('/git/trees/'+repo.default_branch)
+ if(tree.truncated)throw Error('仓库目录过大，请使用文件备份')
+ const remote=new Map(tree.tree.filter(f=>/^[a-f0-9-]{36}\.json$/.test(f.path)).map(f=>[f.path.slice(0,-5),f.sha]))
+ const local=new Map(items.map(d=>[d.id,d])),ids=[...new Set([...remote.keys(),...local.keys()])]
+ let n=0
+ for(const id of ids){
+  const path='/contents/'+id+'.json',sha=remote.get(id),mine=local.get(id)
+  status.textContent='同步中 '+(++n)+' / '+ids.length
+  if(sha&&mine&&localStorage['sync-'+id]===sha+':'+mine.rev)continue
+  if(sha){
+   const f=await request(path)
+   if(f.sha!==sha)throw Error('云端内容有变，请重试')
+   const theirs=validate(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(f.content),c=>c.charCodeAt(0)))))
+   if(theirs.id!==id)throw Error('云端文件名称不匹配')
+   if(!mine||theirs.rev>=mine.rev){
+    await write([theirs]);localStorage['sync-'+id]=sha+':'+theirs.rev;continue
+   }
+  }
+  const content=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(new Blob([JSON.stringify(mine)]))})
+  const pushed=await request(path,{message:'Update journal entry',sha,content})
+  localStorage['sync-'+id]=pushed.content.sha+':'+mine.rev
+ }
+}
+
