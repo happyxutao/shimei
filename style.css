@@ -77,3 +77,16 @@ nav{bottom:9px;left:0;transform:none;gap:28px}nav button{height:34px;font-size:1
 @media(min-width:701px) and (max-width:1040px){nav{gap:16px;left:44%}.tools{gap:12px}}
 @media(max-width:390px){nav{gap:20px}.tools{gap:10px}}
 @media(max-width:345px){nav{gap:14px}#brand{font-size:18px}.primary{padding:7px 10px}}
+#sync{position:relative}
+#sync[data-state]::after{content:'';position:absolute;width:7px;height:7px;border:2px solid var(--paper);border-radius:50%;bottom:-2px;right:-3px;background:#a7aba1}
+#sync[data-state=ok]::after{background:#4f9862}
+#sync[data-state=warn]::after{background:#ca782f}
+#sync[data-state=working]::after{background:#76a3ba}
+#cloudHint{margin-top:4px;font-size:12px;color:var(--green);max-width:45%;text-align:left}
+#login,#backups,.cloudbox{margin-top:20px}
+#backups{border-top:1px solid var(--line);padding-top:18px}
+#magic{font-size:13px;text-decoration:underline;margin-top:15px}
+#backups details{font-size:14px}
+#modal .error{padding:0 24px 14px;overflow-wrap:anywhere}
+#modal .error:empty{display:none}
+@media(max-width:700px){.heading{flex-wrap:wrap;gap:5px 12px}#cloudHint{order:4;flex-basis:100%;max-width:100%;justify-content:flex-start;margin:0}}

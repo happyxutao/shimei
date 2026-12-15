@@ -52,6 +52,7 @@ const db=new Promise((ok,no)=>{
  r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)
 })
 async function write(rows){
+ if(locked())throw Error('请先登录')
  const base=await db
  await new Promise((ok,no)=>{
   const tx=base.transaction('entries','readwrite')
@@ -59,6 +60,7 @@ async function write(rows){
   rows.forEach(r=>tx.objectStore('entries').put(r))
  })
  await refresh()
+ plan()
 }
 async function refresh(){
  const base=await db
@@ -69,6 +71,11 @@ async function refresh(){
 const like=d=>d.demo?localStorage[d.id]==='1':d.liked
 const categories=()=>[...new Set([...names,...items.filter(d=>!d.deleted).map(d=>d.cat)])]
 function render(){
+ if(locked()){
+  cards.innerHTML='<div class="empty">已退出登录，手记保留在此浏览器。<br><button class="primary">登录拾美</button></div>'
+  $('.empty button').onclick=()=>$('#sync').click()
+  $('#count').textContent='';$('#filters').replaceChildren();$('#hero').hidden=true;$('#title').textContent='私人手记';return
+ }
  const atlas=tab===1
  const data=[...items.filter(d=>!d.deleted),...hidden?[]:demo].sort((a,b)=>Number(!!a.demo)-Number(!!b.demo)||b.date.localeCompare(a.date)||(b.rev||0)-(a.rev||0))
  const filtered=data.filter(d=>(tab!==3||isFilm(d))&&(tab!==2||like(d))&&(!cat||cat===d.cat)&&[d.title,d.body,d.cat,d.place].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
@@ -107,7 +114,7 @@ all('nav button').forEach((b,i)=>b.onclick=()=>go(i))
 $('#brand').onclick=()=>go(0)
 all('#views button').forEach((b,i)=>b.onclick=()=>{line=!!i;render()})
 $('#examples').onclick=()=>{hidden=!hidden;localStorage.hideDemo=hidden?'1':'0';render()}
-$('#search').onclick=()=>{if(tab===1)go(0);$('#query').hidden=false;render();query.focus()}
+$('#search').onclick=()=>{if(blocked())return;if(tab===1)go(0);$('#query').hidden=false;render();query.focus()}
 query.oninput=render;$('#closeSearch').onclick=()=>go(tab,cat)
 const isFilm=d=>!!(d.video||d.link||d.clip)
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
@@ -127,7 +134,8 @@ function player(d){
 function detail(d){
  show(`${player(d)}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2><p>${esc(d.body)}</p>
  ${d.link?'<a href="'+esc(d.link)+'" target="_blank" rel="noopener noreferrer">打开作品链接 ↗</a>':''}
- ${d.video?'<p><a download="'+esc(d.video.name||'视频')+'" href="'+mediaUrl+'">下载原片</a></p>':d.clip?'<p class="hint">原片保存在录入设备，可导入完整备份或编辑重新添加。</p>':''}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`)
+ ${d.video?'<p><a download="'+esc(d.video.name||'视频')+'" href="'+mediaUrl+'">下载原片</a></p>':d.clip?account?'<button class="secondary" id="stream">▶ 播放云端原片</button>':'<p class="hint">登录后可播放已同步的视频。</p>':''}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`)
+ if($('#stream'))$('#stream').onclick=()=>playCloud(d)
  $('#edit').onclick=()=>edit(d.demo?{cat:d.cat}:d)
  if(!d.demo)$('#del').onclick=async()=>{if(confirm('确定删除这篇手记？下次同步也会删除云端副本。')){await write([{id:d.id,deleted:true,rev:Date.now()}]);modal.close();notice('手记已删除')}}
 }
@@ -142,7 +150,7 @@ async function photo(file){
  }
  throw Error('照片过大，请换一张')
 }
-$('#create').onclick=()=>edit()
+$('#create').onclick=()=>{if(!blocked())edit()}
 function edit(d={}){
  release()
  let img=d.img||'',video=d.video,clip=d.clip||'',duration=d.duration||0
@@ -154,7 +162,7 @@ function edit(d={}){
  <video id="screen" hidden playsinline controls></video>
  <button class="hint" id="detach" type="button">移除视频</button>
  <label>作品链接<input name="link" type="url" maxlength="4096" value="${esc(d.link)}" placeholder="https://… 视频直链或发布页"></label>
- <p class="hint">可添加文件或链接。原片仅存本机，跨设备播放请填写链接或导出完整备份。</p></div>
+ <p class="hint">可添加文件或链接。登录后自动同步不超过 50 MB 的原片。较大文件请填写作品链接。</p></div>
  <label class="upload"><img id="preview" alt=""><span id="coverText">＋ 添加一张照片（可选）</span><input id="photo" type="file" accept="image/*"></label><button class="hint" id="remove" type="button">移除照片</button>
  <label>标题<input name="title" maxlength="80" required placeholder="给这个瞬间取个名字" value="${esc(d.title)}"></label>
  <label>随记<textarea name="body" rows="3" maxlength="12000" placeholder="什么让你停下了脚步？">${esc(d.body)}</textarea></label>
@@ -162,7 +170,7 @@ function edit(d={}){
  <label>日期<input name="date" type="date" required value="${esc(d.date||today())}"></label></div>
  <input hidden name="custom" placeholder="分类名称" maxlength="18">
  <label>地点<input name="place" maxlength="80" placeholder="可选" value="${esc(d.place)}"></label>
- <div class="row"><button class="primary" id="save">保存手记</button><span class="hint">保存在此浏览器，可手动同步</span></div></form>`)
+ <div class="row"><button class="primary" id="save">保存手记</button><span class="hint">${account?'先存本机，联网自动同步':'登录后可自动同步'}</span></div></form>`)
  const f=$('#entry'),file=$('#photo'),save=$('#save')
  const movie=$('#movie'),screen=$('#screen'),tools=$('#filmTools'),link=f.elements.link
  function mode(on){
@@ -207,11 +215,11 @@ function edit(d={}){
   if(on&&!clip&&!url)return error(Error('请选择视频或填写作品链接'))
   if(!on&&isFilm(d)&&!confirm('改为图文手记会移除视频和链接，确定继续？'))return
   save.disabled=true
-  try{await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);modal.close();go(on?3:0);notice('已保存到此浏览器')}finally{save.disabled=false}
+  try{await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);modal.close();go(on?3:0);notice(account?'已保存，等待同步':'已保存到此浏览器')}finally{save.disabled=false}
  }
 }
-refresh()
 function validate(d){
+ if(d?.clip&&!/^[a-f0-9-]{36}$/.test(d.clip))throw Error('视频标识无效')
  if(!d||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.test(d.id)||!Number.isSafeInteger(d.rev)||d.rev<1)throw Error('记录格式无效')
  if(d.deleted===true)return {id:d.id,rev:d.rev,deleted:true}
  if(!['title','body','place','date','cat','img'].every(k=>typeof d[k]==='string')||!d.title.trim()||!d.cat.trim()||!/^\d{4}-\d\d-\d\d$/.test(d.date)||(d.img&&!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.img)))throw Error('手记或图片格式无效')
@@ -222,12 +230,14 @@ function exportFile(){
  a.href=URL.createObjectURL(pack());a.download='拾美-'+today()+(items.some(d=>d.video)?'.shimei':'.json');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
 $('#sync').onclick=()=>{
- show(`<div class="pad"><h2>同步与备份</h2><p>本机有 ${items.filter(d=>!d.deleted).length} 篇个人手记</p><p class="hint">手记默认只存在当前浏览器。清理网站数据或更换设备前，请先备份。示例不参与同步。完整备份含原片，请妥善保存。</p>
+ show(`<div class="pad"><h2>拾美云同步</h2>${loginPanel()}<section id="backups"><h3>本机备份</h3><p>本机有 ${items.filter(d=>!d.deleted).length} 篇个人手记</p><p class="hint">备份包含本机已有的照片和原片，不含仅在云端的原片。示例不参与同步。</p>
  <div class="row"><button class="secondary" id="out">导出完整备份</button><button class="secondary" id="in">导入备份</button><input type="file" id="import" accept=".json,.shimei" hidden></div>
- <hr><h3>GitHub 私有同步</h3><p class="hint">仅限站主。与私有仓库 happyxutao/shimei-journal 双向合并。每台设备都需点击同步，同一篇以最后修改为准，包括删除。仅同步文字、照片、封面与链接，不上传视频原片。同步内容会保留在 Git 历史中。</p>
+ <details><summary>旧版 GitHub 同步</summary><p class="hint">仅限站主。与私有仓库 happyxutao/shimei-journal 双向合并。新版登录后无需再输入令牌。仅在找回旧记录时使用，同一篇以最后修改为准，包括删除。仅同步文字、照片、封面与链接，不上传视频原片。同步内容会保留在 Git 历史中。</p>
  <details><summary>首次连接指南</summary><p class="hint">在 <a href="https://github.com/settings/personal-access-tokens/new?name=Shimei&amp;contents=write" target="_blank" rel="noopener noreferrer">GitHub 创建细粒度令牌</a>，选择 Only select repositories，仅勾选 shimei-journal，授予 Contents 读写权限。请勿授权全部仓库。将令牌放在密码管理器中，勿发到聊天。<br><br>在另一台设备打开本站，用同样方式同步即可读取手记。同步前建议先导出备份。</p></details>
  <label>访问令牌（仅本次使用）<input type="password" id="token" autocomplete="off" placeholder="github_pat_…"></label>
- <div class="row"><button class="primary" id="merge">立即同步</button><span class="hint" id="result"></span></div></div>`)
+ <div class="row"><button class="primary" id="merge">立即同步</button><span class="hint" id="result"></span></div></details></section></div>`)
+ bindLogin()
+ if(locked()){$('#backups').remove();return}
  $('#out').onclick=exportFile;$('#in').onclick=()=>$('#import').click()
  $('#import').onchange=async e=>{
   const file=e.target.files[0];if(!file)return
