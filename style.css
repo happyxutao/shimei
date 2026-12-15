@@ -131,7 +131,7 @@ textarea{resize:vertical}.danger,.error{color:#ffb8ac}.danger{margin-left:auto}
 #create{padding:9px 13px;font-size:13px}.tools{gap:12px}
 #memory{display:none}
 #quick{left:auto;right:2%;translate:0;width:65%}
-#vista{object-position:53% center}
+#vista,.outgoing{object-position:53% center}
 }
 @media(max-width:770px){
 header{padding:15px 0 51px}
@@ -140,7 +140,7 @@ nav{left:50%;top:57px;width:95%;justify-content:space-evenly;gap:0}
 nav button{font-size:14px;color:#f2fafc;height:39px;text-shadow:0 1px 6px #09273799}
 .tools{gap:16px}#create{padding:8px 14px}
 #hero{height:clamp(520px,68dvh,650px)}
-#vista{object-position:64% center}
+#vista,.outgoing{object-position:64% center}
 #hero:after{background:linear-gradient(180deg,#02182777,transparent 40%,#001c2a5c),linear-gradient(90deg,#011f2d80,transparent 78%)}
 #verse{top:49%;left:2%}h1{font-size:clamp(35px,7vw,48px);margin:15px 0 11px}
 #verse p{font-size:14px;line-height:1.85;max-width:18em}
@@ -234,3 +234,56 @@ h2{font-size:24px;letter-spacing:.075em}
 #newVersion{position:fixed;z-index:6;bottom:24px;left:50%;translate:-50% 0;box-shadow:0 5px 32px #031a26a3}
 footer.wrap{flex-wrap:wrap;gap:12px}
 @media(max-width:510px){footer.wrap span{width:100%}}
+
+/* Place the changing landscape behind the fixed controls and contrast gradient. */
+.air,.outgoing{position:absolute;inset:0;pointer-events:none;z-index:-2}
+.outgoing,#weather{width:100%;height:100%;object-fit:cover}
+#weather{object-fit:fill}
+#verse h1 span{display:inline-block;vertical-align:bottom}
+#hero:before{
+ content:"";position:absolute;inset:0;z-index:-1;opacity:0;pointer-events:none;
+ background:linear-gradient(180deg,#03203134,transparent 38%),linear-gradient(90deg,#061d313f,transparent 74%)
+}
+#hero[data-scene="1"]:before,#hero[data-scene="2"]:before{opacity:1}
+#hero:after{pointer-events:none}
+#motionToggle{position:relative}
+#motionToggle svg{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px)}
+#motionToggle[data-paused="true"] .pause,#motionToggle[data-paused="false"] .play{display:none}
+@media(min-width:771px) and (max-width:1170px){
+ .slides{gap:8px}
+ #counter{margin-left:3px}
+}
+@media(min-width:921px) and (max-width:1170px){
+ #quick{left:54%;width:50%}
+}
+@media(max-width:770px){
+ #hero img[data-scene="1"]{object-position:32% center}
+ #hero:before{background:linear-gradient(90deg,#011f2d54,transparent 98%)}
+}
+@media(prefers-reduced-motion:no-preference){
+ html:not(.quiet) #hero:before{transition:opacity .86s ease-out}
+ html:not(.quiet) #quick{transition:background-color .32s,box-shadow .32s,border-color .32s}
+ html:not(.quiet) #quick:focus-within{background-color:#0a2e40a3;box-shadow:0 0 0 5px #c6e8f528,0 0 0 6px #ffffff55,0 12px 34px #05263736}
+ html:not(.quiet) nav .active:after{animation:underline .38s ease-out}
+ html:not(.quiet) :is(#create,#quick button[type=submit],#wander,#memory) svg{transition:transform .36s cubic-bezier(.2,.76,.18,1)}
+ html:not(.quiet) dialog[open]::backdrop{animation:curtain .3s ease-out}
+ html:not(.quiet) #toast:not(:empty){animation:toast-in .3s ease-out}
+ html:not(.quiet) #sync[data-state=working]:after{animation:sync-pulse 1s ease-in-out infinite alternate}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ html:not(.quiet) :is(article,.atlas){transition:border-color .32s,box-shadow .32s}
+ html:not(.quiet) :is(article,.atlas):hover{border-color:#b3e7fb70;box-shadow:0 12px 32px #001b2780}
+ html:not(.quiet) #memory:hover svg{transform:translate(2px,-2px)}
+ html:not(.quiet) #create:hover svg{transform:rotate(90deg)}
+ html:not(.quiet) #quick button[type=submit]:hover svg{transform:translateX(3px)}
+}
+@keyframes curtain{from{opacity:0}to{opacity:1}}
+@keyframes toast-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes underline{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes sync-pulse{from{opacity:.45}to{opacity:1;box-shadow:0 0 9px #b8edff}}
+@media(prefers-reduced-motion:reduce){
+ .air,#motionToggle{display:none}
+ .open:hover img,.atlas:hover img,#memory:hover,button:active{transform:none}
+}
+html.quiet *{transition:none!important}
+html.quiet :is(.open:hover img,.atlas:hover img,#memory:hover,button:active){transform:none}

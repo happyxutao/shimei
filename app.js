@@ -68,6 +68,7 @@ function loadScene(){
  clearTimeout(sceneRetry)
  const current=$('#vista')
  if(current.getAttribute('src')===src)return
+ current.dataset.scene=String(index)
  current.alt=alt
  if(current.src!==previews[index])current.src=previews[index]
  // Keep the embedded photo visible until a replacement has actually loaded.
@@ -77,6 +78,7 @@ function loadScene(){
   full.fetchPriority='high'
   full.onload=()=>{
    if(request!==sceneRequest||!full.naturalWidth)return
+   full.dataset.scene=String(index)
    full.alt=alt;full.id='vista';current.replaceWith(full)
   }
   full.onerror=()=>{
@@ -91,10 +93,14 @@ addEventListener('online',loadScene)
 if(phoneCover.addEventListener)phoneCover.addEventListener('change',loadScene)
 else phoneCover.addListener(loadScene)
 function scene(n){
+ const direction=Math.sign(n-slide)
+ window.journalMotion?.beforeScene()
  slide=(n+scenes.length)%scenes.length
  const [,t,v]=scenes[slide]
  loadScene();$('h1').textContent=t;$('#verse p').textContent=v
  $('#counter').innerHTML='0'+(slide+1)+' <small> / &nbsp;03</small>'
+ $('#hero').dataset.scene=String(slide)
+ window.journalMotion?.afterScene(direction)
 }
 scene(0);$('#prev').onclick=()=>scene(slide-1);$('#next').onclick=()=>scene(slide+1)
 const smallScreen=matchMedia('(max-width:1080px)')
@@ -116,7 +122,7 @@ function pickMemory(data){
    $('#memory img').src=featured.img
    $('#memory strong').textContent=featured.title
   }
-  card.onclick=()=>detail(featured)
+  card.onclick=()=>detail(featured,card)
  }
  $('#wander').hidden=!collection.length
  $('#wander').onclick=()=>detail(collection[Math.floor(Math.random()*collection.length)])
@@ -144,7 +150,13 @@ const modal=$('#modal'),cards=$('#cards'),query=$('#keyword')
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 function notice(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',3300)}
-function show(html){$('#content').innerHTML=html+'<div class="error" role="alert"></div>';if(!modal.open)modal.showModal();modal.scrollTop=0}
+function show(html){
+ const swapping=modal.open
+ $('#content').innerHTML=html+'<div class="error" role="alert"></div>'
+ if(!swapping)modal.showModal()
+ modal.scrollTop=0
+ window.journalMotion?.openPanel(swapping)
+}
 function error(e){let m=e.message||String(e);if(modal.open)$('#content .error').textContent=m;else notice(m)}
 window.onunhandledrejection=e=>error(e.reason)
 $('#close').onclick=()=>modal.close()
@@ -173,6 +185,12 @@ async function refresh(){
 const like=d=>d.demo?localStorage[d.id]==='1':d.liked
 const categories=()=>[...new Set([...names,...items.filter(d=>!d.deleted).map(d=>d.cat)])]
 function render(){
+ const previousView=cards.dataset.view
+ const view=locked()?'locked':JSON.stringify([tab,cat,line,hidden])
+ cards.dataset.view=view
+ function reveal(){
+  window.journalMotion?.revealCards(previousView!==view)
+ }
  if(locked()){
   cards.innerHTML='<div class="empty">已退出登录，手记保留在此浏览器。<br><button class="primary">登录拾美</button></div>'
   $('.empty button').onclick=()=>$('#sync').click()
@@ -196,21 +214,24 @@ function render(){
  all('#filters button').forEach((b,i)=>b.onclick=()=>{cat=i?b.textContent:'';render()})
  cards.className=line&&!atlas?'timeline':''
  if(atlas){
-  cards.innerHTML=categories().map((c,i)=>`<button class="atlas"><img src="${esc(data.find(d=>d.cat===c&&d.img)?.img||asset([0,5,4,6,13,1,15,16][i%8]))}" alt=""><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
-  all('.atlas').forEach(b=>b.onclick=()=>{go(0,b.querySelector('h3').textContent);$('.heading').scrollIntoView()});return
+  cards.innerHTML=categories().map((c,i)=>`<button class="atlas" data-id="category-${esc(c)}"><img src="${esc(data.find(d=>d.cat===c&&d.img)?.img||asset([0,5,4,6,13,1,15,16][i%8]))}" alt=""><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
+  all('.atlas').forEach(b=>b.onclick=()=>{go(0,b.querySelector('h3').textContent);$('.heading').scrollIntoView()});reveal();return
  }
- cards.innerHTML=filtered.map((d,i)=>`<article><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${isFilm(d)?'<span class="badge">▶ &nbsp;'+(d.duration?clock(d.duration):'视频')+'</span>':''}</div>
+ cards.innerHTML=filtered.map((d,i)=>`<article data-id="${esc(d.id)}"><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${isFilm(d)?'<span class="badge">▶ &nbsp;'+(d.duration?clock(d.duration):'视频')+'</span>':''}</div>
  <div><div class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></div><h3>${esc(d.title)}</h3><p class="snippet">${esc(d.body||d.place)}</p></div></button>
  <button class="heart ${like(d)?'liked':''}" aria-label="${like(d)?'取消收藏':'收藏'}${esc(d.title)}">${icon('heart')}</button></article>`).join('')
  if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===3?'把镜头里的故事，收进你的作品集。':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':tab===3?'添加视频':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit()}
  all('article').forEach((a,i)=>{
   const d=filtered[i]
-  a.querySelector('.open').onclick=()=>detail(d)
+  a.querySelector('.open').onclick=()=>detail(d,a.querySelector('.photo'))
   a.querySelector('.heart').onclick=async()=>{
+   const adding=!like(d)
    if(d.demo){localStorage[d.id]=like(d)?'0':'1';render()}
    else await write([{...d,liked:!like(d),rev:Date.now()}])
+   if(adding)window.journalMotion?.favorite(d.id)
   }
  })
+ reveal()
 }
 function go(n,c=''){window.scrollTo(0,0);tab=n;cat=c;query.value='';$('#query').hidden=true;render();$('#filters').scrollLeft=0;if(cat)$('#filters .active')?.scrollIntoView({block:'nearest',inline:'center'})}
 all('nav button').forEach((b,i)=>b.onclick=()=>go(i))
@@ -234,10 +255,11 @@ function player(d){
  if(src)return `<video class="detail" controls playsinline preload="metadata" poster="${esc(d.img)}" src="${esc(src)}"></video>`
  return d.img?'<img class="detail" alt="" src="'+esc(d.img)+'">':''
 }
-function detail(d){
+function detail(d,source){
  show(`${player(d)}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2><p>${esc(d.body)}</p>
  ${d.link?'<a href="'+esc(d.link)+'" target="_blank" rel="noopener noreferrer">打开作品链接 ↗</a>':''}
  ${d.video?'<p><a download="'+esc(d.video.name||'视频')+'" href="'+mediaUrl+'">下载原片</a></p>':d.clip?account?'<button class="secondary" id="stream">▶ 播放云端原片</button>':'<p class="hint">登录后可播放已同步的视频。</p>':''}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`)
+ window.journalMotion?.openFrom(source)
  if($('#stream'))$('#stream').onclick=()=>playCloud(d)
  $('#edit').onclick=()=>edit(d.demo?{cat:d.cat}:d)
  if(!d.demo)$('#del').onclick=async()=>{if(confirm('确定删除这篇手记？下次同步也会删除云端副本。')){await write([{id:d.id,deleted:true,rev:Date.now()}]);modal.close();notice('手记已删除')}}
