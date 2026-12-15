@@ -287,3 +287,22 @@ footer.wrap{flex-wrap:wrap;gap:12px}
 }
 html.quiet *{transition:none!important}
 html.quiet :is(.open:hover img,.atlas:hover img,#memory:hover,button:active){transform:none}
+.coverActions{display:flex;gap:12px;margin-top:25px}
+.coverActions #wander{margin:0}
+#sound{border:1px solid #ffffff50;border-radius:40px;padding:8px 18px;background:#062a3938;backdrop-filter:blur(16px);font-size:14px;letter-spacing:.075em}
+#sound:hover{background:#ffffff28}
+#sound[aria-pressed=true]{color:#093743;background:#e2faf6ec}
+.wave{display:flex;gap:2px;align-items:center;height:18px}
+.wave i{height:6px;width:2px;border-radius:3px;background:currentColor}
+.wave i:nth-child(2){height:13px;animation-delay:-.53s}
+.wave i:nth-child(3){height:18px;animation-delay:-.22s}
+.wave i:nth-child(4){height:11px;animation-delay:-.39s}
+.wave i:last-child{animation-delay:-.67s}
+@keyframes wave-bar{to{transform:scaleY(.32)}}
+@media(prefers-reduced-motion:no-preference){
+ html:not(.quiet) #sound[aria-pressed=true] i{animation-name:wave-bar;animation-duration:.74s;animation-iteration-count:infinite;animation-direction:alternate}
+}
+@media(max-width:770px){
+ .coverActions{margin-top:19px;gap:9px}
+ #sound{padding:7px 13px;font-size:13px}
+}
