@@ -71,10 +71,10 @@ const categories=()=>[...new Set([...names,...items.filter(d=>!d.deleted).map(d=
 function render(){
  const atlas=tab===1
  const data=[...items.filter(d=>!d.deleted),...hidden?[]:demo].sort((a,b)=>Number(!!a.demo)-Number(!!b.demo)||b.date.localeCompare(a.date)||(b.rev||0)-(a.rev||0))
- const filtered=data.filter(d=>(tab!==2||like(d))&&(!cat||cat===d.cat)&&[d.title,d.body,d.cat,d.place].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
+ const filtered=data.filter(d=>(tab!==3||isFilm(d))&&(tab!==2||like(d))&&(!cat||cat===d.cat)&&[d.title,d.body,d.cat,d.place].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
  all('nav button').forEach((b,i)=>b.classList.toggle('active',i===tab))
- $('#title').textContent=['美学手记','美学图鉴','我的收藏'][tab]
- $('#count').textContent=atlas?categories().length+' 类':filtered.length+' 篇'
+ $('#title').textContent=['美学手记','美学图鉴','我的收藏','视频作品'][tab]
+ $('#count').textContent=atlas?categories().length+' 类':filtered.length+(tab===3?' 部':' 篇')
  $('#hero').hidden=tab!==0||!$('#query').hidden
  $('#views').hidden=atlas
  all('#views button').forEach((b,i)=>b.classList.toggle('active',i===Number(line)))
@@ -89,10 +89,10 @@ function render(){
   cards.innerHTML=categories().map(c=>`<button class="atlas"><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
   all('.atlas').forEach(b=>b.onclick=()=>go(0,b.querySelector('h3').textContent));return
  }
- cards.innerHTML=filtered.map((d,i)=>`<article><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}</div>
+ cards.innerHTML=filtered.map((d,i)=>`<article><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${isFilm(d)?'<span class="badge">▶ &nbsp;'+(d.duration?clock(d.duration):'视频')+'</span>':''}</div>
  <div><div class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></div><h3>${esc(d.title)}</h3><p class="snippet">${esc(d.body||d.place)}</p></div></button>
  <button class="heart ${like(d)?'liked':''}" aria-label="${like(d)?'取消收藏':'收藏'}${esc(d.title)}">${icon('heart')}</button></article>`).join('')
- if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit()}
+ if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===3?'把镜头里的故事，收进你的作品集。':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':tab===3?'添加视频':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit()}
  all('article').forEach((a,i)=>{
   const d=filtered[i]
   a.querySelector('.open').onclick=()=>detail(d)
@@ -109,8 +109,25 @@ all('#views button').forEach((b,i)=>b.onclick=()=>{line=!!i;render()})
 $('#examples').onclick=()=>{hidden=!hidden;localStorage.hideDemo=hidden?'1':'0';render()}
 $('#search').onclick=()=>{if(tab===1)go(0);$('#query').hidden=false;render();query.focus()}
 query.oninput=render;$('#closeSearch').onclick=()=>go(tab,cat)
+const isFilm=d=>!!(d.video||d.link||d.clip)
+const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+let mediaUrl
+function release(){if(mediaUrl)URL.revokeObjectURL(mediaUrl);mediaUrl=null}
+function localUrl(blob){release();return mediaUrl=URL.createObjectURL(blob)}
+function safeLink(s){
+ if(!s)return ''
+ try{const u=new URL(s);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href}catch{}
+ throw Error('请填写以 https:// 开头的作品链接')
+}
+function player(d){
+ const src=d.video?localUrl(d.video):d.link&&/\.(mp4|webm|mov|m4v)$/i.test(new URL(d.link).pathname)?d.link:''
+ if(src)return `<video class="detail" controls playsinline preload="metadata" poster="${esc(d.img)}" src="${esc(src)}"></video>`
+ return d.img?'<img class="detail" alt="" src="'+esc(d.img)+'">':''
+}
 function detail(d){
- show(`${d.img?'<img class="detail" alt="" src="'+esc(d.img)+'">':''}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2><p>${esc(d.body)}</p><div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`)
+ show(`${player(d)}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2><p>${esc(d.body)}</p>
+ ${d.link?'<a href="'+esc(d.link)+'" target="_blank" rel="noopener noreferrer">打开作品链接 ↗</a>':''}
+ ${d.video?'<p><a download="'+esc(d.video.name||'视频')+'" href="'+mediaUrl+'">下载原片</a></p>':d.clip?'<p class="hint">原片保存在录入设备，可导入完整备份或编辑重新添加。</p>':''}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`)
  $('#edit').onclick=()=>edit(d.demo?{cat:d.cat}:d)
  if(!d.demo)$('#del').onclick=async()=>{if(confirm('确定删除这篇手记？下次同步也会删除云端副本。')){await write([{id:d.id,deleted:true,rev:Date.now()}]);modal.close();notice('手记已删除')}}
 }
@@ -127,9 +144,18 @@ async function photo(file){
 }
 $('#create').onclick=()=>edit()
 function edit(d={}){
- let img=d.img||''
+ release()
+ let img=d.img||'',video=d.video,clip=d.clip||'',duration=d.duration||0
+ const film=isFilm(d)||tab===3
  show(`<form class="pad" id="entry"><h2>${d.id?'编辑手记':'记录此刻'}</h2>
- <label class="upload"><img id="preview" alt=""><span>＋ 添加一张照片（可选）</span><input id="photo" type="file" accept="image/*"></label><button class="hint" id="remove" type="button">移除照片</button>
+ <div class="row kind"><button type="button" id="noteMode">图文手记</button><button type="button" id="filmMode">视频作品</button></div>
+ <div id="filmTools">
+ <label class="upload"><span id="pickText">＋ 选择本地视频</span><input id="movie" type="file" accept="video/*"></label>
+ <video id="screen" hidden playsinline controls></video>
+ <button class="hint" id="detach" type="button">移除视频</button>
+ <label>作品链接<input name="link" type="url" maxlength="4096" value="${esc(d.link)}" placeholder="https://… 视频直链或发布页"></label>
+ <p class="hint">可添加文件或链接。原片仅存本机，跨设备播放请填写链接或导出完整备份。</p></div>
+ <label class="upload"><img id="preview" alt=""><span id="coverText">＋ 添加一张照片（可选）</span><input id="photo" type="file" accept="image/*"></label><button class="hint" id="remove" type="button">移除照片</button>
  <label>标题<input name="title" maxlength="80" required placeholder="给这个瞬间取个名字" value="${esc(d.title)}"></label>
  <label>随记<textarea name="body" rows="3" maxlength="12000" placeholder="什么让你停下了脚步？">${esc(d.body)}</textarea></label>
  <div class="row"><label>美学分类<select name="cat">${categories().map(c=>`<option ${c===(d.cat||cat)?'selected':''}>${esc(c)}</option>`).join('')}<option value="">＋ 自定义分类</option></select></label>
@@ -138,16 +164,50 @@ function edit(d={}){
  <label>地点<input name="place" maxlength="80" placeholder="可选" value="${esc(d.place)}"></label>
  <div class="row"><button class="primary" id="save">保存手记</button><span class="hint">保存在此浏览器，可手动同步</span></div></form>`)
  const f=$('#entry'),file=$('#photo'),save=$('#save')
+ const movie=$('#movie'),screen=$('#screen'),tools=$('#filmTools'),link=f.elements.link
+ function mode(on){
+  tools.hidden=link.disabled=!on
+  $('#filmMode').classList.toggle('chosen',on);$('#noteMode').classList.toggle('chosen',!on)
+  $('#coverText').textContent=on?'＋ 自定义视频封面':'＋ 添加一张照片（可选）'
+  if(!on)screen.pause()
+ }
+ $('#filmMode').onclick=()=>mode(true);$('#noteMode').onclick=()=>mode(false);mode(film)
+ function updateVideo(){
+  screen.hidden=!video;$('#detach').hidden=!clip
+  $('#pickText').textContent=video?'更换视频 · '+clock(duration)+' · '+(video.size/1048576).toFixed(1)+' MB':clip?'重新添加原片':'＋ 选择本地视频'
+  if(video)screen.src=localUrl(video)
+  else{screen.removeAttribute('src');screen.load();release()}
+ }
+ updateVideo()
+ $('#detach').onclick=()=>{movie.value='';video=undefined;clip='';duration=0;updateVideo()}
+ movie.onchange=async()=>{
+  const input=movie.files[0];if(!input)return
+  const lock=[movie,save,file,$('#detach'),$('#remove'),$('#noteMode')]
+  lock.forEach(b=>b.disabled=true)
+  $('#pickText').textContent='正在读取视频…';$('.error').textContent=''
+  try{
+   const result=await frame(input)
+   if(!f.isConnected)return
+   video=input;duration=result.seconds;clip=crypto.randomUUID()
+   img=result.img;preview()
+   if(!f.elements.title.value)f.elements.title.value=input.name.replace(/\.[^.]+$/,'').slice(0,80)
+  }catch(e){if(f.isConnected)error(e)}
+  finally{lock.forEach(b=>b.disabled=false);movie.value='';if(f.isConnected)updateVideo()}
+ }
  f.elements.cat.onchange=()=>{f.elements.custom.hidden=!!f.elements.cat.value;f.elements.custom.required=!f.elements.cat.value}
  function preview(){if(img)$('#preview').src=img;else $('#preview').removeAttribute('src');$('#remove').hidden=!img}
  preview();$('#remove').onclick=()=>{file.value='';img='';preview()}
- file.onchange=async()=>{if(!file.files.length)return;save.disabled=file.disabled=true;try{const v=await photo(file.files[0]);if(f.isConnected){img=v;preview()}}catch{error(Error('无法读取，请选择 JPG、PNG 或 WebP 图片'))}finally{save.disabled=file.disabled=false}}
+ file.onchange=async()=>{if(!file.files.length)return;movie.disabled=save.disabled=file.disabled=true;try{const v=await photo(file.files[0]);if(f.isConnected){img=v;preview()}}catch{error(Error('无法读取，请选择 JPG、PNG 或 WebP 图片'))}finally{movie.disabled=save.disabled=file.disabled=false}}
  f.onsubmit=async e=>{
   e.preventDefault()
   const val=k=>f.elements[k].value.trim(),c=val('cat')||val('custom')
   if(!val('title')||!c||c==='全部')return error(Error('请填写标题和有效分类'))
+  const on=!tools.hidden
+  const url=on?safeLink(val('link')):''
+  if(on&&!clip&&!url)return error(Error('请选择视频或填写作品链接'))
+  if(!on&&isFilm(d)&&!confirm('改为图文手记会移除视频和链接，确定继续？'))return
   save.disabled=true
-  try{await write([{id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);modal.close();go(0);notice('已保存到此浏览器')}finally{save.disabled=false}
+  try{await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);modal.close();go(on?3:0);notice('已保存到此浏览器')}finally{save.disabled=false}
  }
 }
 refresh()
@@ -155,23 +215,31 @@ function validate(d){
  if(!d||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.test(d.id)||!Number.isSafeInteger(d.rev)||d.rev<1)throw Error('记录格式无效')
  if(d.deleted===true)return {id:d.id,rev:d.rev,deleted:true}
  if(!['title','body','place','date','cat','img'].every(k=>typeof d[k]==='string')||!d.title.trim()||!d.cat.trim()||!/^\d{4}-\d\d-\d\d$/.test(d.date)||(d.img&&!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.img)))throw Error('手记或图片格式无效')
- return {id:d.id,rev:d.rev,title:d.title,body:d.body,place:d.place,cat:d.cat,date:d.date,img:d.img,liked:!!d.liked}
+ return {link:safeLink(d.link),clip:typeof d.clip==='string'?d.clip:'',duration:Number.isFinite(d.duration)?d.duration:0,id:d.id,rev:d.rev,title:d.title,body:d.body,place:d.place,cat:d.cat,date:d.date,img:d.img,liked:!!d.liked}
 }
 function exportFile(){
  const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));a.download='拾美-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+ a.href=URL.createObjectURL(pack());a.download='拾美-'+today()+(items.some(d=>d.video)?'.shimei':'.json');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
 $('#sync').onclick=()=>{
- show(`<div class="pad"><h2>同步与备份</h2><p>本机有 ${items.filter(d=>!d.deleted).length} 篇个人手记</p><p class="hint">手记默认只存在当前浏览器。清理网站数据或更换设备前，请先备份。示例不参与同步。</p>
- <div class="row"><button class="secondary" id="out">导出备份</button><button class="secondary" id="in">导入备份</button><input type="file" id="import" accept=".json" hidden></div>
- <hr><h3>GitHub 私有同步</h3><p class="hint">仅限站主。与私有仓库 happyxutao/shimei-journal 双向合并。每台设备都需点击同步，同一篇以最后修改为准，包括删除。照片和文字会保留在 Git 历史中。</p>
+ show(`<div class="pad"><h2>同步与备份</h2><p>本机有 ${items.filter(d=>!d.deleted).length} 篇个人手记</p><p class="hint">手记默认只存在当前浏览器。清理网站数据或更换设备前，请先备份。示例不参与同步。完整备份含原片，请妥善保存。</p>
+ <div class="row"><button class="secondary" id="out">导出完整备份</button><button class="secondary" id="in">导入备份</button><input type="file" id="import" accept=".json,.shimei" hidden></div>
+ <hr><h3>GitHub 私有同步</h3><p class="hint">仅限站主。与私有仓库 happyxutao/shimei-journal 双向合并。每台设备都需点击同步，同一篇以最后修改为准，包括删除。仅同步文字、照片、封面与链接，不上传视频原片。同步内容会保留在 Git 历史中。</p>
  <details><summary>首次连接指南</summary><p class="hint">在 <a href="https://github.com/settings/personal-access-tokens/new?name=Shimei&amp;contents=write" target="_blank" rel="noopener noreferrer">GitHub 创建细粒度令牌</a>，选择 Only select repositories，仅勾选 shimei-journal，授予 Contents 读写权限。请勿授权全部仓库。将令牌放在密码管理器中，勿发到聊天。<br><br>在另一台设备打开本站，用同样方式同步即可读取手记。同步前建议先导出备份。</p></details>
  <label>访问令牌（仅本次使用）<input type="password" id="token" autocomplete="off" placeholder="github_pat_…"></label>
  <div class="row"><button class="primary" id="merge">立即同步</button><span class="hint" id="result"></span></div></div>`)
  $('#out').onclick=exportFile;$('#in').onclick=()=>$('#import').click()
  $('#import').onchange=async e=>{
   const file=e.target.files[0];if(!file)return
-  const rows=JSON.parse(await file.text()).map(validate).filter(d=>!d.deleted&& !items.some(r=>r.id===d.id&&!r.deleted&&r.rev>=d.rev))
+  const rows=(await unpack(file)).filter(d=>!d.deleted&& !items.some(r=>r.id===d.id&&!r.deleted&&(r.rev>=d.rev&&!(d.video&&!r.video&&r.clip===d.clip))))
+  for(const d of rows){
+   const old=items.find(r=>r.id===d.id)
+   if(!old||old.deleted)continue
+   if(old.clip===d.clip){
+    if(old.video&&!d.video)d.video=old.video
+    if(old.rev>d.rev)Object.assign(d,{...old,video:d.video})
+   }else if(old.video)d.id=crypto.randomUUID()
+  }
   if(!rows.length)return error(Error('没有需要导入的记录'))
   if(confirm('合并 '+rows.length+' 篇手记？将恢复已删除的条目，保留当前较新的版本。')){
    await write(rows.map(d=>items.some(r=>r.id===d.id&&r.deleted)?{...d,rev:Date.now()}:d));modal.close();go(0);notice('备份已导入')
@@ -185,7 +253,7 @@ $('#sync').onclick=()=>{
   try{await syncData(key,status);modal.close();go(0);notice('同步完成')}catch(e){error(e);status.textContent=''}finally{b.disabled=false;$('#close').disabled=false;modal.oncancel=null}
  }
 }
-modal.onclose=()=>{$('#content').replaceChildren()}
+modal.onclose=()=>{if(!modal.open){release();$('#content').replaceChildren()}}
 async function syncData(token,status){
  async function request(path='',body){
   const res=await fetch('https://api.github.com/repos/happyxutao/shimei-journal'+path,{
@@ -210,12 +278,70 @@ async function syncData(token,status){
    const theirs=validate(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(f.content),c=>c.charCodeAt(0)))))
    if(theirs.id!==id)throw Error('云端文件名称不匹配')
    if(!mine||theirs.rev>=mine.rev){
+    if(mine?.video){
+     if(mine.clip===theirs.clip)theirs.video=mine.video
+     else await write([{...mine,id:crypto.randomUUID(),title:mine.title+'（本机副本）',rev:Date.now()}])
+    }
     await write([theirs]);localStorage['sync-'+id]=sha+':'+theirs.rev;continue
    }
   }
-  const content=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(new Blob([JSON.stringify(mine)]))})
+  const content=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(new Blob([JSON.stringify({...mine,video:undefined})]))})
   const pushed=await request(path,{message:'Update journal entry',sha,content})
   localStorage['sync-'+id]=pushed.content.sha+':'+mine.rev
  }
 }
 
+function frame(file){
+ return new Promise((ok,no)=>{
+  const v=document.createElement('video'),url=URL.createObjectURL(file)
+  const timer=setTimeout(fail,20000)
+  function clear(){clearTimeout(timer);v.onloadeddata=v.onseeked=v.onerror=null;v.removeAttribute('src');v.load();URL.revokeObjectURL(url)}
+  function fail(){clear();no(Error('当前浏览器无法解码这段视频，请尝试 H.264 MP4 或填写作品链接。'))}
+  function capture(){
+   try{
+    const c=document.createElement('canvas'),scale=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight))
+    c.width=Math.max(1,v.videoWidth*scale);c.height=Math.max(1,v.videoHeight*scale)
+    c.getContext('2d').drawImage(v,0,0,c.width,c.height)
+    ok({img:c.toDataURL('image/jpeg',.72),seconds:Number.isFinite(v.duration)?v.duration:0})
+    clear()
+   }catch{fail()}
+  }
+  v.muted=true;v.playsInline=true;v.preload='auto';v.onerror=fail
+  v.onloadeddata=()=>{
+   if(!v.videoWidth)return fail()
+   if(!Number.isFinite(v.duration)||v.duration<.2)return capture()
+   v.onseeked=capture;v.currentTime=Math.min(v.duration*.15,2)
+  }
+  v.src=url
+ })
+}
+// Length-prefixed UTF-8 metadata followed by the unmodified video files.
+function pack(){
+ const files=[]
+ const header=JSON.stringify(items.map(({video,...row})=>{
+  if(video){
+   files.push(video)
+   row.media={size:video.size,type:video.type,name:video.name}
+  }
+  return row
+ }))
+ if(!files.length)return new Blob([header],{type:'application/json'})
+ const meta=new Blob([header])
+ return new Blob(['SHM1'+String(meta.size).padStart(12,'0'),meta,...files],{type:'application/octet-stream'})
+}
+async function unpack(file){
+ const head=await file.slice(0,16).text()
+ if(!head.startsWith('SHM1'))return JSON.parse(await file.text()).map(validate)
+ let pos=16+Number(head.slice(4))
+ const rows=JSON.parse(await file.slice(16,pos).text()).map(row=>{
+  const d=validate(row),m=row.media
+  if(m){
+   if(!d.clip||!Number.isSafeInteger(m.size)||m.size<=0||pos+m.size>file.size)throw Error('视频备份不完整')
+   d.video=new File([file.slice(pos,pos+m.size)],m.name,{type:m.type})
+   pos+=m.size
+  }
+  return d
+ })
+ if(pos!==file.size)throw Error('备份大小不匹配')
+ return rows
+}
