@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 :root{--ink:#f5fbfc;--green:#aed7dd;--muted:#9fb8c1;--line:#ffffff26;--paper:#061f29;--glass:linear-gradient(120deg,#d3f3ff27,#a4d2e113);color-scheme:dark}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.7 "PingFang SC","Microsoft YaHei UI","Microsoft YaHei",Arial,sans-serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.7 Arial,sans-serif}
 h1,h2,h3,p{margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
 button{border:0;background:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0;cursor:pointer;transition:color .2s,background-color .2s,transform .25s}
@@ -14,7 +14,7 @@ header{position:relative;z-index:3;padding:24px 0 20px;background:linear-gradien
 body:has(#hero:not([hidden])) header{position:absolute;inset:0 0 auto;background:none}
 .top,#memory,#quick,.slides button,#wander,.heart{background:var(--glass);backdrop-filter:blur(23px) saturate(1.15);-webkit-backdrop-filter:blur(23px) saturate(1.15);border:1px solid #ffffff47;box-shadow:inset 0 1px #ffffff12,0 6px 32px #01192714}
 .top{position:relative;justify-content:space-between;height:66px;border-radius:40px;padding:0 13px 0 27px;background-color:#10374542}
-#brand{font-size:24px;font-weight:550;letter-spacing:2px;gap:11px}
+#brand{font-size:24px;font-weight:400;letter-spacing:2px;gap:11px}
 nav{position:absolute;left:50%;translate:-50% 0;gap:clamp(22px,3vw,57px)}
 nav button{position:relative;height:44px;color:#e7f3f6da;font-size:14px;letter-spacing:.7px;white-space:nowrap}
 nav button.active,nav button:hover{color:#fff;text-shadow:0 0 7px #ffffff75}
@@ -23,7 +23,7 @@ nav .active:after{content:"";position:absolute;bottom:1px;width:24px;height:2px;
 #sync{position:relative}
 #sync:after{content:"";width:7px;height:7px;border:1px solid #41636b;background:#d6e3e8;border-radius:50%;position:absolute;bottom:0;right:-2px}
 #sync[data-state=ok]:after{background:#75e4be}#sync[data-state=warn]:after{background:#ffc480}#sync[data-state=working]:after{background:#7bbafd}
-.primary,#quick button[type=submit],#filters .active,.kind .chosen{color:#092b38;background:#f7fbfc;font-weight:550}
+.primary,#quick button[type=submit],#filters .active,.kind .chosen{color:#092b38;background:#f7fbfc;font-weight:400}
 .primary,.secondary,#wander,#filters button{border-radius:40px;padding:10px 21px;font-size:14px;white-space:nowrap}
 .primary:hover,#quick button[type=submit]:hover{background:#d6f2fc}
 .secondary,#filters button{background:#ffffff0a;border:1px solid var(--line);color:#c0d1d6}
@@ -32,9 +32,9 @@ nav .active:after{content:"";position:absolute;bottom:1px;width:24px;height:2px;
 #hero:after{content:"";z-index:-1;background:linear-gradient(180deg,#05243738,transparent 32%,transparent 73%,#061f298c),linear-gradient(90deg,#0523306e,transparent 63%)}
 .stage{position:relative;height:100%}
 #verse{position:absolute;top:49%;left:1%;translate:0 -50%;text-shadow:0 2px 22px #04222c50}
-.eyebrow{font:500 11px Arial,sans-serif;display:flex;align-items:center;gap:14px;letter-spacing:3px;color:#f3fbff}
+.eyebrow{display:flex;align-items:center;gap:14px;letter-spacing:3px;color:#f3fbff}
 .eyebrow span{width:30px;height:1px;background:#fff}
-h1{font-size:clamp(50px,4.6vw,86px);font-weight:600;letter-spacing:.055em;white-space:pre-line;line-height:1.24;margin:22px 0 13px}
+h1{font-size:clamp(50px,4.6vw,86px);font-weight:500;letter-spacing:.055em;white-space:pre-line;line-height:1.24;margin:22px 0 13px}
 #verse p{font-size:clamp(15px,1.14vw,20px);color:#e4f1f4;letter-spacing:1.2px}
 #wander{gap:20px;margin-top:25px;padding:10px 22px;background-color:#062a391f}
 #wander svg{width:17px}
@@ -43,7 +43,7 @@ h1{font-size:clamp(50px,4.6vw,86px);font-weight:600;letter-spacing:.055em;white-
 #memory span,#memory strong{display:flex;justify-content:space-between;margin:0 7px}
 #memory span{font-size:12px;letter-spacing:2px;align-items:center;color:#dfedf1;margin-top:10px}
 #memory svg{width:16px}
-#memory strong{display:block;font-size:17px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#memory strong{display:block;font-size:17px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #memory:hover{transform:translateY(-4px)}
 .slides{position:absolute;bottom:7%;left:1%;gap:10px}
 .slides button,.heart,#quick button,#close{height:38px;width:38px;border-radius:50%;flex:none}
@@ -56,7 +56,7 @@ h1{font-size:clamp(50px,4.6vw,86px);font-weight:600;letter-spacing:.055em;white-
 #quick button[type=submit]{margin-left:7px}
 #quick>i{color:#dfedf1}
 .heading{gap:14px;margin:38px 0 19px;position:relative}
-h2{font-size:29px;font-weight:550;letter-spacing:.07em}
+h2{font-size:29px;font-weight:400;letter-spacing:.07em}
 #count,footer,.meta,.hint,#cloudHint{font-size:13px;color:var(--muted)}
 #cloudHint{margin-left:auto;max-width:43%;text-align:left;font-size:12px}
 #views{border-left:1px solid var(--line);padding-left:17px;margin-left:5px;gap:15px;color:#6c909c}
@@ -75,7 +75,7 @@ article,.atlas{position:relative;overflow:hidden;min-width:0;border-radius:18px;
 .open>div+div{padding:16px 20px 21px}
 .meta{gap:9px;flex-wrap:wrap;font-size:12px;letter-spacing:.6px;margin-bottom:6px}
 .meta b{color:#cde6ec;font-weight:500}.meta time{margin-left:auto}
-h3{font-size:21px;letter-spacing:1px;font-weight:550}
+h3{font-size:21px;letter-spacing:1px;font-weight:400}
 .snippet{font-size:14px;color:#bad0d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
 .tone1{background:linear-gradient(130deg,#705960,#a08367)}.tone2{background:linear-gradient(130deg,#274462,#5e9397)}
 .paper{font:22px/1.9 "Songti SC",SimSun,serif;padding:25px;overflow-wrap:anywhere}
@@ -180,3 +180,54 @@ footer.wrap{font-size:12px}
 #views{margin-left:auto}#brand{font-size:18px}#create{padding:7px 10px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@font-face{font-family:SongArchive;src:url('fonts/ink-full.woff') format('woff');font-weight:500;font-display:swap;unicode-range:U+3000-9FFF,U+F900-FAFF,U+FF00-FFEF}
+@font-face{font-family:ShimeiSong;src:url('fonts/ink.woff') format('woff');font-weight:500;font-display:swap}
+@font-face{font-family:ShimeiSans;src:url('fonts/read.woff') format('woff');font-weight:400;font-display:swap}
+@font-face{font-family:Leaf;src:url('fonts/leaf.woff') format('woff');font-weight:500;font-style:italic;font-display:swap}
+:root{--song:ShimeiSong,SongArchive,"Songti SC","Noto Serif CJK SC","SimSun",serif;--reader:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+body{font-family:Arial,ShimeiSans,var(--reader);font-synthesis:none;-webkit-font-smoothing:antialiased}
+#brand,h1,h2,h3,#memory strong,.paper{font-family:var(--song);font-weight:500}
+#brand{font-size:26px;letter-spacing:.16em;gap:13px}
+#brand svg{width:39px;stroke-width:1.9}
+nav button{letter-spacing:.09em;color:#f5fbff;font-weight:400}
+nav button.active,nav button:hover{text-shadow:none}
+.eyebrow{font:italic 500 clamp(20px,1.65vw,29px)/1.2 Leaf,Georgia,serif;letter-spacing:.025em;gap:15px;color:#fcfaf1}
+.eyebrow span{width:36px;background:currentColor;opacity:.82}
+#verse{top:49.5%;text-shadow:0 2px 18px #071e2d57}
+h1{font-size:clamp(47px,4.35vw,80px);line-height:1.36;letter-spacing:.105em;margin:17px 0 19px -.04em;color:#fffcf3}
+#verse p{font-size:clamp(15px,1.08vw,19px);letter-spacing:.09em;color:#eef8fa}
+#hero:after{background:linear-gradient(180deg,#05243738,transparent 32%,transparent 73%,#061f298c),linear-gradient(90deg,#05233087,transparent 63%)}
+.primary,#quick button[type=submit],#filters .active,.kind .chosen,.meta b{font-weight:400}
+.primary,.secondary,#wander,#filters button,.kind button{letter-spacing:.075em}
+#quick input{font-family:var(--reader);letter-spacing:.07em}
+#memory strong{font-size:18px;letter-spacing:.045em;line-height:1.6}
+#memory span{font-size:12px;letter-spacing:.16em}
+#counter,.meta time,#count{font-variant-numeric:tabular-nums}
+#counter{font:italic 500 21px/1 Leaf,Georgia,serif;letter-spacing:.05em}
+#counter small{font-size:17px}
+h2{font-size:29px;letter-spacing:.12em;line-height:1.6}
+h3{font-size:22px;line-height:1.6;letter-spacing:.05em}
+#count{font-size:13px;letter-spacing:.06em;margin-top:4px}
+.meta{margin-bottom:8px;letter-spacing:.08em}
+.snippet,.pad p:not(.hint),#entry input,#entry textarea{font-family:var(--reader);line-height:1.95;letter-spacing:.035em}
+.pad p:not(.hint){font-size:16px}
+.paper{line-height:1.85;letter-spacing:.07em}
+.pad h2{font-size:26px;letter-spacing:.07em}
+@media(max-width:1080px){#brand{font-size:23px}nav button{letter-spacing:.04em}h3{font-size:20px}}
+@media(max-width:920px){#brand{font-size:22px;gap:7px}#brand svg{width:32px}nav button{font-size:13px}}
+@media(max-width:770px){
+#hero:after{background:linear-gradient(180deg,#02182777,transparent 40%,#001c2a5c),linear-gradient(90deg,#011f2d92,transparent 78%)}
+#verse{top:48%}h1{font-size:clamp(32px,8.7vw,46px);letter-spacing:.09em;line-height:1.42;margin:14px 0 12px -.04em}
+.eyebrow{font-size:19px;gap:11px}.eyebrow span{width:25px}
+#verse p{font-size:14px;line-height:1.95;letter-spacing:.08em;max-width:16em;text-wrap:balance}
+nav button{font-size:14px}
+#brand{font-size:22px;letter-spacing:.12em}
+h2{font-size:24px;letter-spacing:.075em}
+#filters button{font-size:13px;letter-spacing:.05em}
+#counter{font-size:17px}#counter small{font-size:14px}
+#quick input{letter-spacing:.03em}
+.timeline h3{font-size:17px}
+.atlas h3{font-size:19px}
+}
+@media(max-width:380px){#brand{font-size:20px}#verse p{font-size:13px}nav button{font-size:13px}}
+

@@ -1,5 +1,5 @@
-const version='shimei-public-v4'
-const files=['./','index.html','style.css?v=4','app.js?v=4','cloud.js?v=4','supabase.js','assets/fjord.png',...[13,1,10,6,5,0,16,15,4].map(n=>'assets/'+n+'.jpg')]
+const version='shimei-public-v5'
+const files=['./','index.html','style.css?v=5','app.js?v=5','cloud.js?v=5','supabase.js','fonts/ink.woff','fonts/read.woff','fonts/leaf.woff','assets/fjord.png',...[13,1,10,6,5,0,16,15,4].map(n=>'assets/'+n+'.jpg')]
 self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(files)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  for(const key of await caches.keys())if(key.startsWith('shimei-public-')&&key!==version)await caches.delete(key)
