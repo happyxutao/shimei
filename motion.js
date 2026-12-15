@@ -71,6 +71,12 @@
   }
 
   // Leave the matching still in place until the browser actually plays a frame.
+  // Mobile WebViews can force even muted inline video into a native player.
+  // Keep the existing tide photo and the normal scene timer on phones.
+  const touchScreen=matchMedia('(pointer: coarse)')
+  const mobileDevice=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)
+  const usePhoto=()=>mobileDevice || touchScreen.matches || phoneCover.matches
   const sea=document.createElement('video')
   sea.muted=true
   sea.defaultMuted=true
@@ -82,23 +88,34 @@
   sea.preload='none'
   sea.loop=true
   sea.onplaying=()=>{
-    if(slide!==1 || !canRun()){sea.pause();return}
+    if(usePhoto() || slide!==1 || !canRun()){sea.pause();return}
     sea.classList.add('ready')
   }
   sea.onerror=()=>sea.classList.remove('ready')
   function syncSea(play){
+    if(usePhoto()){
+      if(!sea.paused)sea.pause()
+      sea.classList.remove('ready')
+      if(sea.isConnected)sea.remove()
+      return
+    }
     if(!play || slide!==1){
       if(!sea.paused)sea.pause()
       return
     }
     if(!sea.src || sea.error){
       if(sea.error && !navigator.onLine)return
-      sea.src=phoneCover.matches && width<=height ? 'assets/tide-phone.mp4':'assets/tide.mp4'
+      sea.src='assets/tide.mp4'
     }
     if(!sea.isConnected)document.getElementById('vista').after(sea)
     if(sea.paused)sea.play()?.catch(()=>{ /* Inline playback can be blocked by power saving. */ })
   }
-  addEventListener('online',()=>syncSea(canRun()))
+  const refreshSea=()=>syncSea(canRun())
+  addEventListener('online',refreshSea)
+  for(const query of [phoneCover,touchScreen]){
+    if(query.addEventListener)query.addEventListener('change',refreshSea)
+    else query.addListener(refreshSea)
+  }
 
   // Small wave crests brighten as they turn through the cone of reflected light.
   function reflections(t) {
