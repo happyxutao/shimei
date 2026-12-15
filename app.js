@@ -1,5 +1,10 @@
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const paths={
+ diagonal:'M5 19 19 5M6 5h13v13',arrow:'M4 12h16m-7-7 7 7-7 7',
+ shuffle:'M3 6h2c6 0 7 12 13 12h3m-3 3 3-3-3-3M3 18h2c2 0 3-1 5-4m4-6c1-1 2-2 4-2h3m-3-3 3 3-3 3',
+ pen:'M15 5l4 4M3 21l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16z',
+ camera:'M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+ movie:'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2M16 10l6-4v12l-6-4',
  search:'M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
  cloud:'M7 18H6a5 5 0 0 1 0-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8h-1M12 21V11m-4 4 4-4 4 4',
  plus:'M5 12h14M12 5v14',left:'m15 6-6 6 6 6',right:'m9 6 6 6-6 6',x:'M6 6l12 12M6 18 18 6',
@@ -20,15 +25,53 @@ const cats={
  生命之美:'萌芽、成长、绽放、凋零、新生'
 }
 const names=Object.keys(cats), asset=n=>'assets/'+n+'.jpg'
-const scenes=[[13,'山色入暮','山一程，水一程，暮色慢慢落在心上。'],[10,'潮汐来信','海浪把今天的最后一点光，送到脚边。'],[1,'风过山野','云雾散开，山间的小路又长了一截。']]
+const scenes=[
+ ['assets/fjord.png','拾起日常里\n闪光的瞬间','写下眼前的风景，也写下心里的回响。','峡湾与远行者'],
+ [asset(10),'在潮汐间\n听见时间','海浪把今天的最后一点光，送到脚边。','落日海岸'],
+ [asset(13),'暮色漫过\n山的轮廓','远山一层层淡去，晚风有了形状。','暮色远山']
+]
 let slide=0
 function scene(n){
- slide=(n+3)%3
- const [img,t,v]=scenes[slide]
- $('#vista').src=asset(img);$('h1').textContent=t;$('#verse p').textContent=v
- $('#counter').innerHTML='0'+(slide+1)+' <small> / &nbsp;03</small>';$('#birds').style.display=slide?'none':''
+ slide=(n+scenes.length)%scenes.length
+ const [url,t,v,alt]=scenes[slide]
+ $('#vista').src=url;$('#vista').alt=alt;$('h1').textContent=t;$('#verse p').textContent=v
+ $('#counter').innerHTML='0'+(slide+1)+' <small> / &nbsp;03</small>'
 }
 scene(0);$('#prev').onclick=()=>scene(slide-1);$('#next').onclick=()=>scene(slide+1)
+const smallScreen=matchMedia('(max-width:1080px)')
+smallScreen.addEventListener('change',()=>render())
+function pickMemory(data){
+ const collection=data.some(d=>!d.demo)?data.filter(d=>!d.demo):data
+ const pictures=collection.filter(d=>d.img)
+ const featured=pictures.length?pictures[(new Date().getDate()+1)%pictures.length]:null
+ const card=$('#memory')
+ card.hidden=!featured||smallScreen.matches
+ if(card.hidden){
+  $('#memory strong').textContent=''
+  $('#memory img').removeAttribute('src')
+  delete card.dataset.record
+  card.onclick=null
+ }else{
+  if(card.dataset.record!==featured.id+':'+featured.rev){
+   card.dataset.record=featured.id+':'+featured.rev
+   $('#memory img').src=featured.img
+   $('#memory strong').textContent=featured.title
+  }
+  card.onclick=()=>detail(featured)
+ }
+ $('#wander').hidden=!collection.length
+ $('#wander').onclick=()=>detail(collection[Math.floor(Math.random()*collection.length)])
+}
+const quickText=$('#quick input')
+function quickEntry(kind){
+ if(blocked())return
+ edit({body:quickText.value.trim(),cat:cat||undefined})
+ if(kind==='movie')$('#filmMode').click()
+ if(kind==='pic')$('#photo').click()
+}
+$('#quick').onsubmit=e=>{e.preventDefault();quickEntry()}
+$('#pic').onclick=()=>quickEntry('pic')
+$('#movieStart').onclick=()=>quickEntry('movie')
 const demo=[
  [6,3,'海边的第一束光','清晨六点，海水漫过脚背。太阳把每一道细小的浪都镶上了金边。','海边'],
  [5,1,'碰杯之前','好久没见的人坐在了一起。咖啡还没凉，话题已经从春天聊到了冬天。','街角咖啡馆'],
@@ -74,10 +117,11 @@ function render(){
  if(locked()){
   cards.innerHTML='<div class="empty">已退出登录，手记保留在此浏览器。<br><button class="primary">登录拾美</button></div>'
   $('.empty button').onclick=()=>$('#sync').click()
-  $('#count').textContent='';$('#filters').replaceChildren();$('#hero').hidden=true;$('#title').textContent='私人手记';return
+  $('#count').textContent='';$('#filters').replaceChildren();$('#hero').hidden=true;$('#memory').hidden=true;$('#memory img').removeAttribute('src');delete $('#memory').dataset.record;$('#memory strong').textContent='';$('#title').textContent='私人手记';return
  }
  const atlas=tab===1
  const data=[...items.filter(d=>!d.deleted),...hidden?[]:demo].sort((a,b)=>Number(!!a.demo)-Number(!!b.demo)||b.date.localeCompare(a.date)||(b.rev||0)-(a.rev||0))
+ if(tab===0)pickMemory(data)
  const filtered=data.filter(d=>(tab!==3||isFilm(d))&&(tab!==2||like(d))&&(!cat||cat===d.cat)&&[d.title,d.body,d.cat,d.place].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
  all('nav button').forEach((b,i)=>b.classList.toggle('active',i===tab))
  $('#title').textContent=['美学手记','美学图鉴','我的收藏','视频作品'][tab]
@@ -93,8 +137,8 @@ function render(){
  all('#filters button').forEach((b,i)=>b.onclick=()=>{cat=i?b.textContent:'';render()})
  cards.className=line&&!atlas?'timeline':''
  if(atlas){
-  cards.innerHTML=categories().map(c=>`<button class="atlas"><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
-  all('.atlas').forEach(b=>b.onclick=()=>go(0,b.querySelector('h3').textContent));return
+  cards.innerHTML=categories().map((c,i)=>`<button class="atlas"><img src="${esc(data.find(d=>d.cat===c&&d.img)?.img||asset([0,5,4,6,13,1,15,16][i%8]))}" alt=""><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
+  all('.atlas').forEach(b=>b.onclick=()=>{go(0,b.querySelector('h3').textContent);$('.heading').scrollIntoView()});return
  }
  cards.innerHTML=filtered.map((d,i)=>`<article><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${isFilm(d)?'<span class="badge">▶ &nbsp;'+(d.duration?clock(d.duration):'视频')+'</span>':''}</div>
  <div><div class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></div><h3>${esc(d.title)}</h3><p class="snippet">${esc(d.body||d.place)}</p></div></button>
@@ -109,7 +153,7 @@ function render(){
   }
  })
 }
-function go(n,c=''){tab=n;cat=c;query.value='';$('#query').hidden=true;render();$('#filters').scrollLeft=0;if(cat)$('#filters .active')?.scrollIntoView({block:'nearest',inline:'center'})}
+function go(n,c=''){window.scrollTo(0,0);tab=n;cat=c;query.value='';$('#query').hidden=true;render();$('#filters').scrollLeft=0;if(cat)$('#filters .active')?.scrollIntoView({block:'nearest',inline:'center'})}
 all('nav button').forEach((b,i)=>b.onclick=()=>go(i))
 $('#brand').onclick=()=>go(0)
 all('#views button').forEach((b,i)=>b.onclick=()=>{line=!!i;render()})
@@ -215,7 +259,7 @@ function edit(d={}){
   if(on&&!clip&&!url)return error(Error('请选择视频或填写作品链接'))
   if(!on&&isFilm(d)&&!confirm('改为图文手记会移除视频和链接，确定继续？'))return
   save.disabled=true
-  try{await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);modal.close();go(on?3:0);notice(account?'已保存，等待同步':'已保存到此浏览器')}finally{save.disabled=false}
+  try{await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);if(!d.id&&d.body===quickText.value.trim())quickText.value='';modal.close();go(on?3:0);notice(account?'已保存，等待同步':'已保存到此浏览器')}finally{save.disabled=false}
  }
 }
 function validate(d){
