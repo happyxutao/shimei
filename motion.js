@@ -70,6 +70,59 @@
     ctx.globalAlpha=1
   }
 
+  // The original shoreline in the 1000 x 648 sunset photograph. Keep the
+  // sky, horizon and exposed sand fixed as the shallow sheet of water advances.
+  const shore=[502,497,492,486,479,472,466,461,448,446,445,443,440,435,433,426,421,417,407,405,388]
+  let surf
+  function prepareSurf(photo){
+    const sheet=document.createElement('canvas')
+    sheet.width=1000
+    sheet.height=300
+    const c=sheet.getContext('2d')
+    if(!c)return
+    c.drawImage(photo,0,-280,1000,648)
+    // Feather the seaward edge of the wet sand so that its reflections
+    // reappear progressively as the water drains back.
+    c.globalCompositeOperation='destination-out'
+    for(let x=0;x<1000;x+=4){
+      const i=Math.floor(x/50),f=x/50-i
+      const y=shore[i]*(1-f)+shore[i+1]*f-280
+      const mask=c.createLinearGradient(0,y+4,0,y+24)
+      mask.addColorStop(0,'#fff0')
+      mask.addColorStop(1,'#fff')
+      c.fillStyle=mask
+      c.fillRect(x,0,4,300)
+    }
+    const frame=document.createElement('canvas')
+    frame.width=1000
+    frame.height=300
+    const layer=frame.getContext('2d')
+    if(layer)surf={photo,src:photo.currentSrc,sheet,frame,layer}
+  }
+  function tide(t){
+    const photo=document.getElementById('vista')
+    if(!photo.complete||!photo.naturalWidth)return
+    if(surf?.photo!==photo||surf.src!==photo.currentSrc)prepareSurf(photo)
+    if(!surf)return
+    const {sheet,frame,layer}=surf
+    const {x,y,w,h}=camera(1000/648)
+    const start=Math.max(0,Math.floor(-x/w*250)*4)
+    const end=Math.min(1000,Math.ceil((width-x)/w*250)*4)
+    layer.clearRect(0,0,1000,300)
+    const swell=t*.84+.46*Math.sin(t*.57)
+    for(let j=start;j<end;j+=4){
+      const phase=swell+j*.0026-1.25+.13*Math.sin(j*.022+t*.7)
+      const run=.5+.5*Math.sin(phase)
+      const reach=(45+5*Math.sin(j*.031+t)+3*Math.sin(j*.059-t*.7))*run
+      const push=reach*Math.min(1,(1000-j)/180)
+      const breaker=5*Math.sin(phase+1.2)+2*Math.sin(.025*j+2.7*t)
+      // Deeper breakers arrive ahead of the thin wash at the shoreline.
+      layer.drawImage(sheet,j,0,4,65,j,0,4,65+breaker)
+      layer.drawImage(sheet,j,64,4,188,j,64+breaker,4,188+push-breaker)
+    }
+    ctx.drawImage(frame,x,y+h*280/648,w,h*300/648)
+  }
+
   // Small wave crests brighten as they turn through the cone of reflected light.
   function reflections(t, sea) {
     const lens=camera(sea?1000/648:2.5)
@@ -106,19 +159,24 @@
 
   // A flock alternates between gliding and flapping, at slightly different speeds.
   const flock=[[0,0,1.02],[-30,-13,.78],[-53,8,.9],[-82,1,.65],[-101,-18,.55]]
-  function flight(t) {
+  const returning=[[0,0,1.1],[34,-16,.82],[60,-31,.7],[49,12,.9],[90,22,.68],[126,32,.57],[145,19,.5]]
+  function flight(t,mountain=false) {
     const k=Math.min(1.25,Math.max(.64,width/1250))
     const progress=t/period
     const mobile=width<=770
-    const x=width*((mobile ? .78:.41)+progress*(mobile ? .37:.64))
-    const y=height*((mobile ? .3:.31)-(mobile ? .08:.13)*progress+.028*Math.sin(6*progress))
-    ctx.fillStyle='#142f38'
-    flock.forEach(([dx,dy,s],i)=>{
+    const x=mountain ? width*((mobile ? .76 : .72)-progress*(mobile ? .27 : .42)) :
+      width*((mobile ? .78:.41)+progress*(mobile ? .37:.64))
+    const y=mountain ? height*(.35-.042*Math.sin(progress*5)-progress*.044) :
+      height*((mobile ? .3:.31)-(mobile ? .08:.13)*progress+.028*Math.sin(6*progress))
+    ctx.fillStyle=mountain?'#342f30':'#142f38'
+    const group=mountain ? returning : flock
+    group.forEach(([dx,dy,s],i)=>{
       const phase=t+i*.84
       const flap=Math.max(0,Math.sin(phase*1.75))**2
       const lift=3.6+flap*6.6*Math.sin(phase*10.1)
       ctx.save()
       ctx.translate(x+dx*k+4*Math.sin(phase),y+dy*k+3.5*Math.sin(phase*1.5))
+      if(mountain)ctx.rotate(.16*Math.sin(phase*.8)+.12)
       ctx.scale(k*s,k*s)
       ctx.rotate(-.1+Math.sin(phase)*.16)
       ctx.globalAlpha=(.85-.06*i)*Math.min(1,t*3+.25,(period-t)*1.5)
@@ -138,9 +196,10 @@
     ring.style.strokeDashoffset=String(100-100*elapsed/period)
     if(!ctx||!width||!height)return
     ctx.clearRect(0,0,width,height)
-    if(slide!==1)mist(elapsed,slide===2)
+    if(slide===1)tide(elapsed)
+    else mist(elapsed,slide===2)
     if(slide!==2)reflections(elapsed,slide===1)
-    if(slide===0)flight(elapsed)
+    if(slide!==1)flight(elapsed,slide===2)
   }
   function tick(now) {
     frameId=0
@@ -215,7 +274,7 @@
   hero.addEventListener('touchcancel',()=>{touch=null},{passive:true})
 
   function beforeScene() {
-    hero.querySelector('.outgoing')?.remove()
+    hero.querySelectorAll('.outgoing').forEach(el=>el.remove())
     const previous=document.getElementById('vista')
     if(!enabled() || !previous.complete || !previous.naturalWidth || !previous.animate)return
     // Keep the decoded photo in place while loadScene fills the next layer.
@@ -225,6 +284,18 @@
     previous.alt=''
     next.id='vista'
     previous.before(next)
+    // Preserve the last animated waterline while the old picture dissolves.
+    if(slide===1 && surf && width && height){
+      const wash=surf.frame
+      wash.className='outgoing'
+      const lens=camera(1000/648)
+      Object.assign(wash.style,{left:lens.x+'px',top:(lens.y+lens.h*280/648)+'px',
+        width:lens.w+'px',height:lens.h*300/648+'px',objectFit:'fill'})
+      previous.after(wash)
+      const outgoing=animate(wash,[{opacity:1},{opacity:0}],900)
+      outgoing.oncancel=outgoing.onfinish=()=>wash.remove()
+      surf=null
+    }
     const fade=animate(previous,[{opacity:1},{opacity:0}],1050)
     fade.oncancel=fade.onfinish=()=>previous.remove()
   }
