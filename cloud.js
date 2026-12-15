@@ -69,19 +69,139 @@ function plan(delay=550){
 const films=cloud.storage.from('films')
 const clipPath=(uid,id)=>uid+'/'+id
 function unwrap(result){if(result.error)throw result.error;return result.data}
-async function playCloud(d){
- const btn=$('#stream')
- btn.disabled=true;btn.textContent='正在加载…'
- try{
-  if(!account)throw Error('请先登录')
-  const {signedUrl}=unwrap(await films.createSignedUrl(clipPath(account.id,d.clip),3600))
-  if(!btn.isConnected)return
-  const v=document.createElement('video');v.controls=true;v.playsInline=true;v.className='detail';v.src=signedUrl
-  const old=$('#content .detail')
-  if(old)old.replaceWith(v);else $('#content').prepend(v)
-  btn.textContent='已载入云端视频'
-  v.play().catch(()=>{})
- }catch{btn.disabled=false;btn.textContent='重试播放';error(Error('原片尚未上传或网络不可用，请在原设备检查同步状态。'))}
+// Only the last explicitly buffered film stays in memory. Never persist signed URLs.
+let bufferedFilm
+function bindCloudPlayer(d){
+ const uid=account.id, path=clipPath(uid,d.clip)
+ const stream=$('#stream'), whole=$('#bufferFilm'), status=$('#playState')
+ const cached=()=>bufferedFilm?.path===path && bufferedFilm.blob
+ let job, player, deadline, resumeAt=0
+ function reset(){
+  clearTimeout(deadline)
+  job?.abort()
+  if(player){
+   player.pause()
+   player.removeAttribute('src')
+   player.load()
+   player=null
+  }
+ }
+ cleanupPlayer=reset
+ function idle(){
+  stream.hidden=false
+  stream.disabled=false
+  stream.textContent=cached()?'播放已缓冲原片':'播放云端原片'
+  whole.hidden=!!cached()
+  whole.disabled=false
+  whole.textContent='缓冲整片'
+  whole.onclick=()=>start(true)
+ }
+ function retry(text){
+  reset()
+  idle()
+  status.textContent=text
+ }
+ async function start(full){
+  if(player)resumeAt=player.ended?0:player.currentTime
+  reset()
+  job=new AbortController()
+  const {signal}=job
+  const live=()=>!signal.aborted && modal.open && stream.isConnected && account?.id===uid
+  const say=text=>{if(live())status.textContent=text}
+  stream.disabled=true
+  stream.hidden=full
+  whole.hidden=!!cached()
+  whole.disabled=false
+  whole.textContent=full?'取消缓冲':'缓冲整片'
+  whole.onclick=full?()=>retry('已取消缓冲'):()=>start(true)
+  say('正在连接云端…')
+  try{
+   let blob=cached(),url
+   if(!blob){
+    const data=unwrap(await films.createSignedUrl(path,3600))
+    if(!live())return
+    url=data.signedUrl
+    if(!url)throw Error()
+    if(full){
+     say('正在缓冲整片…')
+     const res=await fetch(url,{signal,cache:'no-store'})
+     if(!res.ok)throw Error()
+     const size=Number(res.headers.get('content-length'))
+     if(res.body?.getReader){
+      const reader=res.body.getReader(),chunks=[]
+      let bytes=0, last=0
+      while(true){
+       const {value,done}=await reader.read()
+       if(done)break
+       bytes+=value.length
+       chunks.push(value)
+       if(Date.now()-last>200){
+        last=Date.now()
+        say('正在缓冲整片 · '+(size?Math.min(99,Math.floor(100*bytes/size))+'% · ':'')+(bytes/1e6).toFixed(1)+' MB')
+       }
+      }
+      blob=new Blob(chunks,{type:res.headers.get('content-type')||'video/mp4'})
+     }else blob=await res.blob()
+     if(!live())return
+     if(!blob.size || (size && !res.headers.get('content-encoding') && blob.size!==size))throw Error()
+     bufferedFilm={path,blob}
+    }
+   }
+   if(!live())return
+   const v=player=document.createElement('video')
+   v.controls=true;v.playsInline=true;v.className='detail';v.preload='auto'
+   if(d.img)v.poster=d.img
+   const old=$('#content .detail')
+   if(old)old.replaceWith(v);else $('#content').prepend(v)
+   const on=(event,fn)=>v.addEventListener(event,()=>{if(live())fn()},{signal})
+   stream.hidden=true
+   whole.hidden=!!blob
+   const ready=blob?'已缓冲整片 · 当前页面可重播':''
+   let starting=true
+   function begin(){
+    if(!starting||!live())return
+    starting=false
+    clearTimeout(deadline)
+    v.play().catch(e=>{
+     if(!live()||e.name==='AbortError')return
+     if(e.name==='NotAllowedError')say('已就绪，点上方视频播放')
+     else retry('无法开始播放，请重试或检查视频格式。')
+    })
+   }
+   function check(){
+    if(!starting||!v.buffered.length)return
+    for(let i=0;i<v.buffered.length;i++){
+     if(v.buffered.start(i)>v.currentTime+.1 || v.buffered.end(i)<=v.currentTime)continue
+     const ahead=v.buffered.end(i)-v.currentTime
+     if(ahead>=4 || v.buffered.end(i)>=v.duration-.1)begin()
+     else say('正在缓冲 · 已备好 '+ahead.toFixed(1)+' 秒')
+     break
+    }
+   }
+   on('loadedmetadata',()=>{
+    if(resumeAt>0 && resumeAt<v.duration)v.currentTime=resumeAt
+   })
+   on('progress',check)
+   on('canplay',()=>blob?begin():check())
+   on('canplaythrough',begin)
+   on('play',()=>{starting=false;clearTimeout(deadline)})
+   on('playing',()=>say(ready))
+   on('waiting',()=>say(blob?'正在准备播放…':'正在缓冲，频繁卡顿可选择「缓冲整片」'))
+   on('error',()=>{
+    if(blob)bufferedFilm=null
+    retry(blob?'这个浏览器无法解码原片，请换浏览器或检查视频格式。':'视频加载失败，请重试或选择「缓冲整片」。')
+   })
+   say(blob?'整片已就绪':'正在缓冲云端原片…')
+   v.src=blob?localUrl(blob):url
+   // Some mobile browsers only start downloading after play() is requested.
+   if(blob)begin()
+   else deadline=setTimeout(begin,4000)
+  }catch{
+   if(live())retry('加载失败，请检查网络和原片同步状态后重试。')
+  }
+ }
+ idle()
+ stream.onclick=()=>start(false)
 }
 async function upload(user,d){
  if(!d.video||!d.clip||d.video.size>50000000)return null
@@ -178,6 +298,10 @@ async function acceptRemote(row,previous){
 cloud.auth.onAuthStateChange((event,session)=>{
  const old=account
  account=session?.user||null
+ if(old?.id!==account?.id){
+  bufferedFilm=null
+  if(old && cleanupPlayer){stopPlayback();modal.close()}
+ }
  if(account){
   localStorage.shimeiOwner=account.id
   if(!old&&$('#login'))modal.close()

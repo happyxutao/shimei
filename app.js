@@ -152,6 +152,7 @@ const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOS
 function notice(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',3300)}
 function show(html){
  const swapping=modal.open
+ stopPlayback()
  $('#content').innerHTML=html+'<div class="error" role="alert"></div>'
  if(!swapping)modal.showModal()
  modal.scrollTop=0
@@ -255,12 +256,27 @@ function player(d){
  if(src)return `<video class="detail" controls playsinline preload="metadata" poster="${esc(d.img)}" src="${esc(src)}"></video>`
  return d.img?'<img class="detail" alt="" src="'+esc(d.img)+'">':''
 }
+function mediaActions(d){
+ const link=d.link?'<a class="workLink" href="'+esc(d.link)+'" target="_blank" rel="noopener noreferrer">打开作品链接 '+icon('diagonal')+'</a>':''
+ let controls=''
+ if(d.video)controls='<a class="secondary" download="'+esc(d.video.name||'视频')+'" href="'+mediaUrl+'">下载原片</a>'
+ else if(d.clip)controls=account?
+  '<div class="playChoices"><button class="secondary" id="stream">播放云端原片</button><button id="bufferFilm" title="先下载整部视频到当前页面，再从本机播放">缓冲整片</button></div><div class="hint" id="playState" role="status"></div>':
+  '<span class="hint">登录后可播放已同步的视频。</span>'
+ return link||controls?'<div class="mediaActions">'+controls+link+'</div>':''
+}
+let cleanupPlayer
+function stopPlayback(){
+ cleanupPlayer?.()
+ cleanupPlayer=null
+ const video=$('#content video.detail')
+ if(video){video.pause();video.removeAttribute('src');video.load()}
+}
 function detail(d,source){
  show(`${player(d)}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2><p>${esc(d.body)}</p>
- ${d.link?'<a href="'+esc(d.link)+'" target="_blank" rel="noopener noreferrer">打开作品链接 ↗</a>':''}
- ${d.video?'<p><a download="'+esc(d.video.name||'视频')+'" href="'+mediaUrl+'">下载原片</a></p>':d.clip?account?'<button class="secondary" id="stream">▶ 播放云端原片</button>':'<p class="hint">登录后可播放已同步的视频。</p>':''}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`)
+ ${mediaActions(d)}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`)
  window.journalMotion?.openFrom(source)
- if($('#stream'))$('#stream').onclick=()=>playCloud(d)
+ if($('#stream'))bindCloudPlayer(d)
  $('#edit').onclick=()=>edit(d.demo?{cat:d.cat}:d)
  if(!d.demo)$('#del').onclick=async()=>{if(confirm('确定删除这篇手记？下次同步也会删除云端副本。')){await write([{id:d.id,deleted:true,rev:Date.now()}]);modal.close();notice('手记已删除')}}
 }
@@ -388,7 +404,7 @@ $('#sync').onclick=()=>{
   try{await syncData(key,status);modal.close();go(0);notice('同步完成')}catch(e){error(e);status.textContent=''}finally{b.disabled=false;$('#close').disabled=false;modal.oncancel=null}
  }
 }
-modal.onclose=()=>{if(!modal.open){release();$('#content').replaceChildren()}}
+modal.onclose=()=>{if(!modal.open){stopPlayback();release();$('#content').replaceChildren()}}
 async function syncData(token,status){
  async function request(path='',body){
   const res=await fetch('https://api.github.com/repos/happyxutao/shimei-journal'+path,{
