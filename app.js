@@ -26,15 +26,74 @@ const cats={
 }
 const names=Object.keys(cats), asset=n=>'assets/'+n+'.jpg'
 const scenes=[
- ['assets/fjord.png','拾起日常里\n闪光的瞬间','写下眼前的风景，也写下心里的回响。','峡湾与远行者'],
+ ['assets/fjord-wide.webp','拾起日常里\n闪光的瞬间','写下眼前的风景，也写下心里的回响。','峡湾与远行者'],
  [asset(10),'在潮汐间\n听见时间','海浪把今天的最后一点光，送到脚边。','落日海岸'],
  [asset(13),'暮色漫过\n山的轮廓','远山一层层淡去，晚风有了形状。','暮色远山']
 ]
-let slide=0
+const previews=[$('#vista').src,...Array.from($('#scenePreviews').content.querySelectorAll('img'),el=>el.src)]
+// Only public sample art is fetched over the network. Use the entry text while offline.
+document.addEventListener('error',event=>{
+ const img=event.target
+ if(!(img instanceof HTMLImageElement)||!img.getAttribute('src')?.startsWith('assets/'))return
+ const card=img.closest('.photo,.atlas,#memory')
+ if(!card)return
+ img.hidden=true
+ if(card.classList.contains('photo')&&!card.querySelector('.offlineLabel')){
+  const caption=document.createElement('span')
+  caption.className='paper offlineLabel'
+  caption.textContent=card.closest('article').querySelector('.snippet').textContent.slice(0,22)
+  card.append(caption)
+ }
+},true)
+document.addEventListener('load',event=>{
+ const img=event.target
+ if(!(img instanceof HTMLImageElement)||!img.hidden||!img.closest('.photo,.atlas,#memory'))return
+ img.hidden=false
+ img.parentElement.querySelector('.offlineLabel')?.remove()
+},true)
+addEventListener('online',()=>{
+ for(const img of all('img[hidden][src^="assets/"]'))img.src=img.getAttribute('src')
+})
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+ addEventListener('load',()=>{
+  if(!navigator.connection?.saveData)navigator.serviceWorker.ready.then(r=>r.active?.postMessage('warm-gallery')).catch(()=>{})
+ })
+}
+const phoneCover=matchMedia('(max-width: 770px)')
+let slide=0,sceneRequest=0,sceneRetry
+function loadScene(){
+ const index=slide,request=++sceneRequest
+ const [url,,,alt]=scenes[index]
+ const src=index===0&&phoneCover.matches?'assets/fjord-phone.webp':url
+ clearTimeout(sceneRetry)
+ const current=$('#vista')
+ if(current.getAttribute('src')===src)return
+ current.alt=alt
+ if(current.src!==previews[index])current.src=previews[index]
+ // Keep the embedded photo visible until a replacement has actually loaded.
+ function upgrade(retry){
+  if(request!==sceneRequest)return
+  const full=new Image()
+  full.fetchPriority='high'
+  full.onload=()=>{
+   if(request!==sceneRequest||!full.naturalWidth)return
+   full.alt=alt;full.id='vista';current.replaceWith(full)
+  }
+  full.onerror=()=>{
+   if(!retry&&request===sceneRequest&&navigator.onLine)
+    sceneRetry=setTimeout(()=>upgrade(true),4000)
+  }
+  full.src=src
+ }
+ upgrade(false)
+}
+addEventListener('online',loadScene)
+if(phoneCover.addEventListener)phoneCover.addEventListener('change',loadScene)
+else phoneCover.addListener(loadScene)
 function scene(n){
  slide=(n+scenes.length)%scenes.length
- const [url,t,v,alt]=scenes[slide]
- $('#vista').src=url;$('#vista').alt=alt;$('h1').textContent=t;$('#verse p').textContent=v
+ const [,t,v]=scenes[slide]
+ loadScene();$('h1').textContent=t;$('#verse p').textContent=v
  $('#counter').innerHTML='0'+(slide+1)+' <small> / &nbsp;03</small>'
 }
 scene(0);$('#prev').onclick=()=>scene(slide-1);$('#next').onclick=()=>scene(slide+1)

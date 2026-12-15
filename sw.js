@@ -1,6 +1,18 @@
-const release=51
+const release=52
 const version='shimei-public-v'+release
-const files=['./','style.css?v=51','app.js?v=5','cloud.js?v=51','supabase.js','fonts/ink.woff','fonts/read.woff','fonts/leaf.woff','assets/fjord.png',...[13,1,10,6,5,0,16,15,4].map(n=>'assets/'+n+'.jpg')]
+const files=['./','style.css?v=51','app.js?v=52','cloud.js?v=51','supabase.js','fonts/ink.woff','fonts/read.woff','fonts/leaf.woff',]
+const photos=new Set(['assets/fjord-phone.webp','assets/fjord-wide.webp',...[13,1,10,6,5,0,16,15,4].map(n=>'assets/'+n+'.jpg')])
+// Cache just the public photos requested on this device. Never block installation on an image.
+async function photo(request){
+ const cache=await caches.open(version)
+ const hit=await cache.match(request)
+ if(hit)return hit
+ const res=await fetch(request)
+ if(res.ok&&res.headers.get('Content-Type')?.startsWith('image/')){
+  try{await cache.put(request,res.clone())}catch{}
+ }
+ return res
+}
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(version)
  const home=await fetch('./index.html?release='+release,{cache:'no-store'})
@@ -22,5 +34,17 @@ self.addEventListener('fetch',e=>{
    if(!r.ok)throw Error()
    return r
   }).catch(()=>caches.match('./')))
- }else if(files.includes(path))e.respondWith(caches.match(e.request).then(hit=>hit||fetch(e.request)))
+ }else if(photos.has(path))e.respondWith(photo(e.request))
+ else if(files.includes(path))e.respondWith(caches.match(e.request).then(hit=>hit||fetch(e.request)))
+})
+
+self.addEventListener('message',e=>{
+ if(e.data!=='warm-gallery')return
+ e.waitUntil((async()=>{
+  const cache=await caches.open(version)
+  for(const file of photos){
+   if(!file.endsWith('.jpg')||await cache.match(file))continue
+   try{await cache.add(file)}catch{}
+  }
+ })())
 })
