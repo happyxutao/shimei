@@ -231,3 +231,6 @@ h2{font-size:24px;letter-spacing:.075em}
 }
 @media(max-width:380px){#brand{font-size:20px}#verse p{font-size:13px}nav button{font-size:13px}}
 
+#newVersion{position:fixed;z-index:6;bottom:24px;left:50%;translate:-50% 0;box-shadow:0 5px 32px #031a26a3}
+footer.wrap{flex-wrap:wrap;gap:12px}
+@media(max-width:510px){footer.wrap span{width:100%}}

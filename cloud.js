@@ -192,6 +192,49 @@ addEventListener('offline',()=>{if(account)report('离线保存 · 联网后自�
 addEventListener('focus',()=>plan())
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)plan()})
 setInterval(()=>{if(!document.hidden&&!syncing)plan(0)},60000)
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{})
+;(()=>{
+const release=Number(document.documentElement.dataset.release)
+const checkButton=document.querySelector('#checkVersion')
+const updateButton=document.querySelector('#newVersion')
+let checking=false,lastCheck=0
+function showUpdate(version){
+ if(Number(version)>release)updateButton.hidden=false
+}
+function reloadSite(){
+ if(document.querySelector('dialog[open]'))return
+ if(document.querySelector('#quick input').value.trim()&&!confirm('首页还有未保存的文字。要放弃这些文字并更新吗？'))return
+ if(!navigator.onLine){notice('当前离线，请联网后更新');return}
+ const url=new URL(location.href)
+ url.searchParams.set('v',Date.now())
+ location.replace(url.href)
+}
+updateButton.onclick=reloadSite
+async function checkVersion(manual=false){
+ if(checking||location.protocol!=='https:'||document.hidden)return
+ if(!manual&&Date.now()-lastCheck<60000)return
+ checking=true;lastCheck=Date.now()
+ if(manual){checkButton.disabled=true;checkButton.textContent='检查中…'}
+ try{
+  const res=await fetch('./index.html?check='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)})
+  if(!res.ok)throw Error()
+  const version=Number((await res.text()).match(/<html[^>]*data-release="(\d+)"/)?.[1])
+  if(!version)throw Error()
+  showUpdate(version)
+  if(manual&&updateButton.hidden)notice('已是最新版本 · '+release/10)
+ }catch{
+  if(manual)notice('无法检查版本，请联网后重试')
+ }finally{
+  checking=false;checkButton.disabled=false;checkButton.textContent='检查更新 · '+release/10
+ }
+}
+checkButton.onclick=()=>checkVersion(true)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkVersion()})
+addEventListener('pageshow',e=>{if(e.persisted)checkVersion()})
+addEventListener('online',()=>{lastCheck=0;checkVersion()})
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+ navigator.serviceWorker.addEventListener('message',e=>showUpdate(e.data?.release))
+ navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{})
+}
+})()
 $('#cloudHint').onclick=()=>$('#sync').click()
 refresh()
