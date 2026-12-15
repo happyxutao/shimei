@@ -27,7 +27,7 @@ const cats={
 const names=Object.keys(cats), asset=n=>'assets/'+n+'.jpg'
 const scenes=[
  ['assets/fjord-wide.webp','拾起日常里\n闪光的瞬间','写下眼前的风景，也写下心里的回响。','峡湾与远行者'],
- [asset(10),'在潮汐间\n听见时间','海浪把今天的最后一点光，送到脚边。','落日海岸'],
+ ['assets/tide.jpg','在潮汐间\n听见时间','海浪把今天的最后一点光，送到脚边。','落日海岸'],
  [asset(13),'暮色漫过\n山的轮廓','远山一层层淡去，晚风有了形状。','暮色远山']
 ]
 const previews=[$('#vista').src,...Array.from($('#scenePreviews').content.querySelectorAll('img'),el=>el.src)]

@@ -56,7 +56,7 @@
   // Reflect the camera crop used by object-fit:cover, including the phone focal point.
   function camera(aspect) {
     const w=Math.max(width,height*aspect), h=w/aspect
-    const focus=width<=770 ? (slide===1 ? .32 : .64) : width<=920 ? .53 : .5
+    const focus=width<=770 ? .64 : width<=920 ? .53 : .5
     return {w,h,x:(width-w)*focus,y:(height-h)/2}
   }
   function mist(t, mountain) {
@@ -70,78 +70,44 @@
     ctx.globalAlpha=1
   }
 
-  // The original shoreline in the 1000 x 648 sunset photograph. Keep the
-  // sky, horizon and exposed sand fixed as the shallow sheet of water advances.
-  const shore=[502,497,492,486,479,472,466,461,448,446,445,443,440,435,433,426,421,417,407,405,388]
-  let surf
-  function prepareSurf(photo){
-    const sheet=document.createElement('canvas')
-    sheet.width=1000
-    sheet.height=300
-    const c=sheet.getContext('2d')
-    if(!c)return
-    c.drawImage(photo,0,-280,1000,648)
-    // Feather the seaward edge of the wet sand so that its reflections
-    // reappear progressively as the water drains back.
-    c.globalCompositeOperation='destination-out'
-    for(let x=0;x<1000;x+=4){
-      const i=Math.floor(x/50),f=x/50-i
-      const y=shore[i]*(1-f)+shore[i+1]*f-280
-      const mask=c.createLinearGradient(0,y+4,0,y+24)
-      mask.addColorStop(0,'#fff0')
-      mask.addColorStop(1,'#fff')
-      c.fillStyle=mask
-      c.fillRect(x,0,4,300)
-    }
-    const frame=document.createElement('canvas')
-    frame.width=1000
-    frame.height=300
-    const layer=frame.getContext('2d')
-    if(layer)surf={photo,src:photo.currentSrc,sheet,frame,layer}
+  // Leave the matching still in place until the browser actually plays a frame.
+  const sea=document.createElement('video')
+  sea.muted=true
+  sea.defaultMuted=true
+  sea.playsInline=true
+  sea.setAttribute('webkit-playsinline','')
+  sea.setAttribute('aria-hidden','true')
+  sea.disablePictureInPicture=true
+  sea.className='sea'
+  sea.preload='none'
+  sea.loop=true
+  sea.onplaying=()=>{
+    if(slide!==1 || !canRun()){sea.pause();return}
+    sea.classList.add('ready')
   }
-  function tide(t){
-    const photo=document.getElementById('vista')
-    if(!photo.complete||!photo.naturalWidth)return
-    if(surf?.photo!==photo||surf.src!==photo.currentSrc)prepareSurf(photo)
-    if(!surf)return
-    const {sheet,frame,layer}=surf
-    const {x,y,w,h}=camera(1000/648)
-    const start=Math.max(0,Math.floor(-x/w*250)*4)
-    const end=Math.min(1000,Math.ceil((width-x)/w*250)*4)
-    layer.clearRect(0,0,1000,300)
-    const swell=t*.84+.46*Math.sin(t*.57)
-    for(let j=start;j<end;j+=4){
-      const phase=swell+j*.0026-1.25+.13*Math.sin(j*.022+t*.7)
-      const run=.5+.5*Math.sin(phase)
-      const reach=(45+5*Math.sin(j*.031+t)+3*Math.sin(j*.059-t*.7))*run
-      const push=reach*Math.min(1,(1000-j)/180)
-      const breaker=5*Math.sin(phase+1.2)+2*Math.sin(.025*j+2.7*t)
-      // Deeper breakers arrive ahead of the thin wash at the shoreline.
-      layer.drawImage(sheet,j,0,4,65,j,0,4,65+breaker)
-      layer.drawImage(sheet,j,64,4,188,j,64+breaker,4,188+push-breaker)
+  sea.onerror=()=>sea.classList.remove('ready')
+  function syncSea(play){
+    if(!play || slide!==1){
+      if(!sea.paused)sea.pause()
+      return
     }
-    ctx.drawImage(frame,x,y+h*280/648,w,h*300/648)
+    if(!sea.src || sea.error){
+      if(sea.error && !navigator.onLine)return
+      sea.src=phoneCover.matches && width<=height ? 'assets/tide-phone.mp4':'assets/tide.mp4'
+    }
+    if(!sea.isConnected)document.getElementById('vista').after(sea)
+    if(sea.paused)sea.play()?.catch(()=>{ /* Inline playback can be blocked by power saving. */ })
   }
+  addEventListener('online',()=>syncSea(canRun()))
 
   // Small wave crests brighten as they turn through the cone of reflected light.
-  function reflections(t, sea) {
-    const lens=camera(sea?1000/648:2.5)
-    const sun=lens.x+lens.w*(sea ? .483:.534)
-    const horizon=lens.y+lens.h*(sea ? .409:.612)
-    const depth=lens.h*(sea ? .25:.20)
-    const span=lens.w*(sea ? .093:.078)
-    if(sea){
-      const y=lens.y+.38*lens.h
-      const r=span*(1+.12*Math.sin(t*1.3))
-      const glow=ctx.createRadialGradient(sun,y,0,sun,y,r)
-      glow.addColorStop(0,'#fff5d6ba')
-      glow.addColorStop(.16,'#ffd49055')
-      glow.addColorStop(1,'#ffa36500')
-      ctx.fillStyle=glow
-      ctx.globalAlpha=.83+.17*Math.sin(t*1.8)
-      ctx.fillRect(sun-r,y-r,2*r,2*r)
-    }
-    ctx.fillStyle=sea?'#ffedbd':'#defaff'
+  function reflections(t) {
+    const lens=camera(2.5)
+    const sun=lens.x+lens.w*.534
+    const horizon=lens.y+lens.h*.612
+    const depth=lens.h*.20
+    const span=lens.w*.078
+    ctx.fillStyle='#defaff'
     for(let i=1;i<=154;i++) {
       const d=(i*.61803399)%1
       const a=Math.sin(i*57.7+t*(1.6+1.2*d))
@@ -149,10 +115,10 @@
       const line=((i*.40513)%1-.5)*2
       const x=sun+span*(.24+.76*d)*(line+.08*b)
       const y=horizon+depth*(d+.012*a)
-      ctx.globalAlpha=Math.max(0,a*.68+.32)*(.85-.52*Math.abs(line))*(sea ? .84:.62)
+      ctx.globalAlpha=Math.max(0,a*.68+.32)*(.85-.52*Math.abs(line))*.62
       if(ctx.globalAlpha<.04)continue
       const size=(1+Math.max(0,b)*12)*(.36+d)
-      ctx.fillRect(x-size*.5,y,size,(sea ? .86 : .42)+d*.75)
+      ctx.fillRect(x-size*.5,y,size,.42+d*.75)
     }
     ctx.globalAlpha=1
   }
@@ -196,10 +162,10 @@
     ring.style.strokeDashoffset=String(100-100*elapsed/period)
     if(!ctx||!width||!height)return
     ctx.clearRect(0,0,width,height)
-    if(slide===1)tide(elapsed)
-    else mist(elapsed,slide===2)
-    if(slide!==2)reflections(elapsed,slide===1)
-    if(slide!==1)flight(elapsed,slide===2)
+    if(slide===1)return
+    mist(elapsed,slide===2)
+    if(slide===0)reflections(elapsed)
+    flight(elapsed,slide===2)
   }
   function tick(now) {
     frameId=0
@@ -215,6 +181,7 @@
   }
   function watch() {
     const play=canRun()
+    syncSea(play)
     if(play && !frameId) {
       if(!width||!height)resize()
       last=0
@@ -275,27 +242,34 @@
 
   function beforeScene() {
     hero.querySelectorAll('.outgoing').forEach(el=>el.remove())
-    const previous=document.getElementById('vista')
-    if(!enabled() || !previous.complete || !previous.naturalWidth || !previous.animate)return
-    // Keep the decoded photo in place while loadScene fills the next layer.
+    let previous=document.getElementById('vista')
+    if(slide===1){
+      sea.pause()
+      // Use the final displayed frame for the dissolve, never a rewind.
+      if(sea.classList.contains('ready') && sea.readyState>=2 && enabled() && previous.animate){
+        const still=document.createElement('canvas')
+        still.width=sea.videoWidth
+        still.height=sea.videoHeight
+        const painter=still.getContext('2d')
+        if(painter){
+          painter.drawImage(sea,0,0)
+          still.dataset.scene='1'
+          previous.replaceWith(still)
+          previous=still
+        }
+      }
+      sea.classList.remove('ready')
+      sea.remove()
+      if(sea.readyState>=1)sea.currentTime=0
+    }
+    if(!enabled() || !previous.animate ||
+        (previous.tagName==='IMG' && (!previous.complete || !previous.naturalWidth)))return
     const next=new Image()
     previous.removeAttribute('id')
     previous.className='outgoing'
     previous.alt=''
     next.id='vista'
     previous.before(next)
-    // Preserve the last animated waterline while the old picture dissolves.
-    if(slide===1 && surf && width && height){
-      const wash=surf.frame
-      wash.className='outgoing'
-      const lens=camera(1000/648)
-      Object.assign(wash.style,{left:lens.x+'px',top:(lens.y+lens.h*280/648)+'px',
-        width:lens.w+'px',height:lens.h*300/648+'px',objectFit:'fill'})
-      previous.after(wash)
-      const outgoing=animate(wash,[{opacity:1},{opacity:0}],900)
-      outgoing.oncancel=outgoing.onfinish=()=>wash.remove()
-      surf=null
-    }
     const fade=animate(previous,[{opacity:1},{opacity:0}],1050)
     fade.oncancel=fade.onfinish=()=>previous.remove()
   }

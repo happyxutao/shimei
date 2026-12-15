@@ -257,7 +257,6 @@ footer.wrap{flex-wrap:wrap;gap:12px}
  #quick{left:54%;width:50%}
 }
 @media(max-width:770px){
- #hero img[data-scene="1"]{object-position:32% center}
  #hero:before{background:linear-gradient(90deg,#011f2d54,transparent 98%)}
 }
 @media(prefers-reduced-motion:no-preference){
@@ -288,6 +287,10 @@ footer.wrap{flex-wrap:wrap;gap:12px}
 html.quiet *{transition:none!important}
 html.quiet :is(.open:hover img,.atlas:hover img,#memory:hover,button:active){transform:none}
 .coverActions{display:flex;gap:12px;margin-top:25px}
+#hero .sea{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover;pointer-events:none;opacity:0;transition:opacity .45s ease-out}
+#hero .sea.ready{opacity:1}
+#hero .sea,#hero [data-scene="1"]{object-position:40% 74%}
+@media(prefers-reduced-motion:reduce){#hero .sea{display:none}}
 .coverActions #wander{margin:0}
 #sound{border:1px solid #ffffff50;border-radius:40px;padding:8px 18px;background:#062a3938;backdrop-filter:blur(16px);font-size:14px;letter-spacing:.075em}
 #sound:hover{background:#ffffff28}
