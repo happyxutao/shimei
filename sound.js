@@ -3,6 +3,9 @@
   const Context = window.AudioContext || window.webkitAudioContext
   if (!Context) return
   const button = document.querySelector('#sound')
+  const room=document.querySelector('#exhibit')
+  const roomButton=document.querySelector('#roomSound')
+  let inRoom=false
   const hero = document.querySelector('#hero')
   const dialog = document.querySelector('#modal')
   const label = document.querySelector('#soundName')
@@ -76,13 +79,17 @@
     gain.setTargetAtTime(value,now,time)
   }
   function sync(){
-    const index=Number(hero.dataset.scene)
-    label.textContent=enabled ? '静音' : names[index]
+    const here=inRoom&&!room.hidden
+    const scene=Number(hero.dataset.scene),ambient=Number(room.dataset.sound||0)
+    const index=here?ambient:scene
+    roomButton.textContent=enabled?'静音':names[ambient]
+    roomButton.setAttribute('aria-pressed',String(enabled))
+    label.textContent=enabled ? '静音' : names[scene]
     button.setAttribute('aria-pressed',String(enabled))
-    button.setAttribute('aria-label',enabled ? '静音' : names[index])
+    button.setAttribute('aria-label',enabled ? '静音' : names[scene])
     if(!audio)return
     clearTimeout(timer)
-    const play=enabled && !document.hidden && visible && !hero.hidden && !dialog.open
+    const play=enabled && !document.hidden && (here || visible && !hero.hidden) && !dialog.open
     if(!play){
       fade(master.gain,0,.035)
       timer=setTimeout(()=>audio.suspend().catch(()=>{}),230)
@@ -107,7 +114,7 @@
     sync()
     notice('暂时无法播放环境声，请再点一次')
   }
-  button.onclick=()=>{
+  roomButton.onclick=button.onclick=()=>{
     try{
       if(!audio){
         audio=new Context()
@@ -121,6 +128,12 @@
   }
   const observer=new MutationObserver(sync)
   observer.observe(hero,{attributes:true,attributeFilter:['data-scene','hidden']})
+  observer.observe(room,{attributes:true,attributeFilter:['data-sound','hidden']})
+  if(window.IntersectionObserver)new IntersectionObserver(([entry])=>{
+    inRoom=entry.isIntersecting&&entry.intersectionRatio>=.2
+    sync()
+  },{threshold:[0,.2]}).observe(room)
+  roomButton.hidden=false
   observer.observe(dialog,{attributes:true,attributeFilter:['open']})
   document.addEventListener('visibilitychange',sync)
   window.addEventListener('pagehide',()=>audio?.suspend().catch(()=>{}))

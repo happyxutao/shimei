@@ -344,11 +344,11 @@ async function checkVersion(manual=false){
   const version=Number((await res.text()).match(/<html[^>]*data-release="(\d+)"/)?.[1])
   if(!version)throw Error()
   showUpdate(version)
-  if(manual&&updateButton.hidden)notice('已是最新版本 · '+release/10)
+  if(manual&&updateButton.hidden)notice('已是最新版本 · '+(release/10).toFixed(1))
  }catch{
   if(manual)notice('无法检查版本，请联网后重试')
  }finally{
-  checking=false;checkButton.disabled=false;checkButton.textContent='检查更新 · '+release/10
+  checking=false;checkButton.disabled=false;checkButton.textContent='检查更新 · '+(release/10).toFixed(1)
  }
 }
 checkButton.onclick=()=>checkVersion(true)

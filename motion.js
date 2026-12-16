@@ -329,8 +329,35 @@
       {transform:'scale(.72)'},{transform:'scale(1.3)',offset:.42},{transform:'scale(1)'}
     ],450)
   }
-  let panel
+  let panel, origin, leaving
+  function dismiss(){
+    if(leaving)return
+    if(!origin?.isConnected||!enabled()||!modal.animate)return modal.close()
+    panel?.cancel()
+    const from=modal.getBoundingClientRect(),to=origin.getBoundingClientRect()
+    if(!to.width||to.bottom<0||to.top>innerHeight)return modal.close()
+    const x=to.x+to.width/2-from.x-from.width/2
+    const y=to.y+to.height/2-from.y-from.height/2
+    const scale=Math.min(.96,to.width/from.width)
+    const crop=Math.max(0,(from.height-to.height/scale)/2)
+    modal.querySelector('video')?.pause()
+    leaving=animate(modal,[
+      {opacity:1,transform:'none',clipPath:'inset(0 round 24px)'},
+      {opacity:0,transform:'translate('+x+'px,'+y+'px) scale('+scale+')',clipPath:'inset('+crop+'px 0 round 14px)'}
+    ],300)
+    leaving.onfinish=()=>modal.close()
+  }
+  document.querySelector('#close').onclick=dismiss
+  modal.addEventListener('cancel',e=>{
+    if(origin&&enabled()){e.preventDefault();dismiss()}
+  })
+  function resetOrigin(){
+    origin=null
+    leaving?.cancel()
+    leaving=null
+  }
   function openPanel(swapping) {
+    resetOrigin()
     panel?.cancel()
     if(swapping){
       animate(document.getElementById('content'),[{opacity:.3,transform:'translateY(9px)'},{opacity:1,transform:'none'}],260)
@@ -341,6 +368,7 @@
   function openFrom(source) {
     if(!enabled()||!source?.isConnected)return
     panel?.cancel()
+    origin=source
     const to=modal.getBoundingClientRect(),from=source.getBoundingClientRect()
     const dx=from.left+from.width/2-to.left-to.width/2
     const dy=from.top+from.height/2-to.top-to.height/2
@@ -352,7 +380,7 @@
     ],420)
     animate(modal.querySelector('.pad'),[{opacity:0},{opacity:1}],240,105)
   }
-  modal.addEventListener('close',()=>{if(!modal.open)panel?.cancel()})
+  modal.addEventListener('close',()=>{if(!modal.open){panel?.cancel();resetOrigin()}})
   window.journalMotion={beforeScene,afterScene,revealCards,favorite,openFrom,openPanel}
   resize()
   setMode()

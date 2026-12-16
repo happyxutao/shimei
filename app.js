@@ -35,7 +35,7 @@ const previews=[$('#vista').src,...Array.from($('#scenePreviews').content.queryS
 document.addEventListener('error',event=>{
  const img=event.target
  if(!(img instanceof HTMLImageElement)||!img.getAttribute('src')?.startsWith('assets/'))return
- const card=img.closest('.photo,.atlas,#memory')
+ const card=img.closest('.photo,.atlas,#memory,#filters,.scenery')
  if(!card)return
  img.hidden=true
  if(card.classList.contains('photo')&&!card.querySelector('.offlineLabel')){
@@ -47,7 +47,7 @@ document.addEventListener('error',event=>{
 },true)
 document.addEventListener('load',event=>{
  const img=event.target
- if(!(img instanceof HTMLImageElement)||!img.hidden||!img.closest('.photo,.atlas,#memory'))return
+ if(!(img instanceof HTMLImageElement)||!img.hidden||!img.closest('.photo,.atlas,#memory,#filters,.scenery'))return
  img.hidden=false
  img.parentElement.querySelector('.offlineLabel')?.remove()
 },true)
@@ -195,7 +195,7 @@ function render(){
  if(locked()){
   cards.innerHTML='<div class="empty">已退出登录，手记保留在此浏览器。<br><button class="primary">登录拾美</button></div>'
   $('.empty button').onclick=()=>$('#sync').click()
-  $('#count').textContent='';$('#filters').replaceChildren();$('#hero').hidden=true;$('#memory').hidden=true;$('#memory img').removeAttribute('src');delete $('#memory').dataset.record;$('#memory strong').textContent='';$('#title').textContent='私人手记';return
+  $('#count').textContent='';clearExhibit();$('#hero').hidden=true;$('#memory').hidden=true;$('#memory img').removeAttribute('src');delete $('#memory').dataset.record;$('#memory strong').textContent='';$('#title').textContent='私人手记';return
  }
  const atlas=tab===1
  const data=[...items.filter(d=>!d.deleted),...hidden?[]:demo].sort((a,b)=>Number(!!a.demo)-Number(!!b.demo)||b.date.localeCompare(a.date)||(b.rev||0)-(a.rev||0))
@@ -207,21 +207,19 @@ function render(){
  $('#hero').hidden=tab!==0||!$('#query').hidden
  $('#views').hidden=atlas
  all('#views button').forEach((b,i)=>b.classList.toggle('active',i===Number(line)))
- $('#filters').hidden=atlas
+ $('#exhibit').hidden=atlas
  $('#examples').textContent=hidden?'显示示例手记':'隐藏示例手记'
- const x=$('#filters').scrollLeft
- $('#filters').innerHTML=['',...categories()].map(c=>`<button class="${c===cat?'active':''}">${esc(c||'全部')}</button>`).join('')
- $('#filters').scrollLeft=x
- all('#filters button').forEach((b,i)=>b.onclick=()=>{cat=i?b.textContent:'';render()})
- cards.className=line&&!atlas?'timeline':''
+ drawExhibit(atlas,data)
+ cards.className=atlas?'collection':line?'timeline':'editorial'
  if(atlas){
   cards.innerHTML=categories().map((c,i)=>`<button class="atlas" data-id="category-${esc(c)}"><img src="${esc(data.find(d=>d.cat===c&&d.img)?.img||asset([0,5,4,6,13,1,15,16][i%8]))}" alt=""><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
   all('.atlas').forEach(b=>b.onclick=()=>{go(0,b.querySelector('h3').textContent);$('.heading').scrollIntoView()});reveal();return
  }
- cards.innerHTML=filtered.map((d,i)=>`<article data-id="${esc(d.id)}"><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${isFilm(d)?'<span class="badge">▶ &nbsp;'+(d.duration?clock(d.duration):'视频')+'</span>':''}</div>
+ cards.innerHTML=filtered.map((d,i)=>`<article class="${line?"":externalOnly(d)?"cinema external":isFilm(d)?"cinema":"story"}" data-id="${esc(d.id)}"><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${externalOnly(d)?'<span class="badge">作品链接 ↗</span>':isFilm(d)?'<span class="badge">▶ &nbsp;'+(d.duration?clock(d.duration):'视频')+'</span>':''}</div>
  <div><div class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></div><h3>${esc(d.title)}</h3><p class="snippet">${esc(d.body||d.place)}</p></div></button>
  <button class="heart ${like(d)?'liked':''}" aria-label="${like(d)?'取消收藏':'收藏'}${esc(d.title)}">${icon('heart')}</button></article>`).join('')
- if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===3?'把镜头里的故事，收进你的作品集。':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':tab===3?'添加视频':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit()}
+ if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===3?'把镜头里的故事，收进你的作品集。':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':tab===3?'添加视频':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit(cat?{cat}:{})}
+ if(!line)arrangeStories()
  all('article').forEach((a,i)=>{
   const d=filtered[i]
   a.querySelector('.open').onclick=()=>detail(d,a.querySelector('.photo'))
@@ -234,7 +232,7 @@ function render(){
  })
  reveal()
 }
-function go(n,c=''){window.scrollTo(0,0);tab=n;cat=c;query.value='';$('#query').hidden=true;render();$('#filters').scrollLeft=0;if(cat)$('#filters .active')?.scrollIntoView({block:'nearest',inline:'center'})}
+function go(n,c=''){window.scrollTo(0,0);tab=n;cat=c;query.value='';$('#query').hidden=true;render()}
 all('nav button').forEach((b,i)=>b.onclick=()=>go(i))
 $('#brand').onclick=()=>go(0)
 all('#views button').forEach((b,i)=>b.onclick=()=>{line=!!i;render()})
@@ -242,6 +240,8 @@ $('#examples').onclick=()=>{hidden=!hidden;localStorage.hideDemo=hidden?'1':'0';
 $('#search').onclick=()=>{if(blocked())return;if(tab===1)go(0);$('#query').hidden=false;render();query.focus()}
 query.oninput=render;$('#closeSearch').onclick=()=>go(tab,cat)
 const isFilm=d=>!!(d.video||d.link||d.clip)
+const directFilm=d=>d.link&&/\.(mp4|webm|mov|m4v)$/i.test(new URL(d.link).pathname)
+const externalOnly=d=>d.link&&!d.video&&!d.clip&&!directFilm(d)
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 let mediaUrl
 function release(){if(mediaUrl)URL.revokeObjectURL(mediaUrl);mediaUrl=null}
@@ -252,7 +252,7 @@ function safeLink(s){
  throw Error('请填写以 https:// 开头的作品链接')
 }
 function player(d){
- const src=d.video?localUrl(d.video):d.link&&/\.(mp4|webm|mov|m4v)$/i.test(new URL(d.link).pathname)?d.link:''
+ const src=d.video?localUrl(d.video):directFilm(d)?d.link:''
  if(src)return `<video class="detail" controls playsinline preload="metadata" poster="${esc(d.img)}" src="${esc(src)}"></video>`
  return d.img?'<img class="detail" alt="" src="'+esc(d.img)+'">':''
 }

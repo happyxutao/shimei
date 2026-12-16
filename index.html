@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN" data-release="65"><head>
+<html lang="zh-CN" data-release="70"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#061f29">
 <link rel="icon" type="image/svg+xml" href="assets/shimei.svg">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://mhnstrsgqibhurehqrnl.supabase.co; media-src 'self' blob: https:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>拾美 · 生活美学手记</title><link rel="preload" as="font" type="font/woff" href="fonts/ink.woff" crossorigin><link rel="preload" as="font" type="font/woff" href="fonts/read.woff" crossorigin><link rel="stylesheet" href="style.css?v=65"><script defer src="supabase.js"></script><script defer src="app.js?v=65"></script><script defer src="motion.js?v=64"></script><script defer src="sound.js?v=62"></script><script defer src="cloud.js?v=65"></script></head>
+<title>拾美 · 生活美学手记</title><link rel="preload" as="font" type="font/woff" href="fonts/ink.woff" crossorigin><link rel="preload" as="font" type="font/woff" href="fonts/read.woff" crossorigin><link rel="stylesheet" href="style.css?v=70"><script defer src="supabase.js"></script><script defer src="app.js?v=70"></script><link rel="stylesheet" href="gallery.css?v=70"><script defer src="gallery.js?v=70"></script><script defer src="motion.js?v=70"></script><script defer src="sound.js?v=70"></script><script defer src="cloud.js?v=70"></script></head>
 <body>
 <header><div class="wrap top">
 <button id="brand" aria-label="拾美首页"><svg viewBox="0 0 48 36" width="42" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M2 19Q12 2 23 15T46 12M2 29Q12 12 23 25T46 22"/><circle cx="29" cy="6" r="3" fill="currentColor" stroke="none"/></svg>拾美</button>
@@ -37,9 +37,14 @@
 <div class="wrap archive">
 <div class="heading"><h2 id="title"></h2><span id="count"></span><button id="cloudHint">本机保存</button><div id="views"><button aria-label="画廊视图" data-icon="grid"></button><button aria-label="时间线" data-icon="list"></button></div></div>
 <div id="query" hidden><input id="keyword" placeholder="搜索标题、文字、地点或分类…" type="search"><button id="closeSearch" data-icon="x" aria-label="关闭搜索"></button></div>
-<div id="filters"></div><div id="cards"></div>
+<div id="exhibit" role="region" aria-label="主题展映" hidden>
+<div class="scenery" aria-hidden="true"></div>
+<div class="caption" aria-live="polite"></div>
+<div class="transport"><button id="backTheme" aria-label="上一主题" data-icon="left"></button><button id="nextTheme" aria-label="下一主题" data-icon="right"></button><span></span><button id="roomSound" hidden aria-label="展区环境声" aria-pressed="false">听风</button></div>
+<div id="filters" role="group" aria-label="选择主题"></div>
+</div><div id="cards"></div>
 </div></main>
-<footer class="wrap"><span>拾美 &nbsp; / &nbsp; 生活美学手记</span><button id="checkVersion">检查更新 · 6.5</button><button id="examples"></button></footer>
+<footer class="wrap"><span>拾美 &nbsp; / &nbsp; 生活美学手记</span><button id="checkVersion">检查更新 · 7.0</button><button id="examples"></button></footer>
 <dialog id="modal"><div id="content"></div><button id="close" aria-label="关闭" data-icon="x"></button></dialog>
 <button class="primary" id="newVersion" hidden>发现新版 · 点击更新</button>
 <div id="toast" role="status"></div>
