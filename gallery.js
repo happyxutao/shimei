@@ -42,21 +42,63 @@ reel.onkeydown=e=>{
  $('#filters .active')?.focus({preventScroll:true})
 }
 
-// The short, locally synthesized detent is independent of the ambient sound.
+// Stack adjacent leaves behind a single open page. Fractional positions follow the pointer.
+function foldReel(position){
+ const cards=Array.from(reel.children),n=cards.length
+ cards.forEach((card,i)=>{
+  let delta=i-position
+  if(delta>n/2)delta-=n
+  if(delta< -n/2)delta+=n
+  const distance=Math.abs(delta),side=Math.sign(delta)
+  const fold=Math.min(1,distance)
+  const depth=Math.max(0,distance-1)
+  const offset=side*(64*fold+21*Math.min(depth,3))
+  const turn=-side*(52*fold+Math.min(depth,3)*4)
+  const scale=1-.115*fold-.062*Math.min(depth,3)
+  card.style.transform='translateX('+offset+'%) perspective(850px) rotateY('+turn+'deg) scale('+scale+')'
+  card.style.zIndex=String(100-Math.round(distance*10))
+  card.style.opacity=String(Math.max(0,Math.min(1,3.65-distance)))
+  card.style.pointerEvents=distance>3.45?'none':''
+  card.style.setProperty('--shade',String(.19*fold+.11*Math.min(3,depth)))
+  card.style.setProperty('--label',String(Math.max(0,1-1.7*distance)))
+  card.tabIndex=card.classList.contains('active')?0:-1
+ })
+}
+
+// One contact combines a short noisy attack, metal ring and weaker return click.
+function gearTooth(ctx){
+ const rate=ctx.sampleRate
+ const buffer=ctx.createBuffer(1,Math.ceil(.070*rate),rate)
+ const samples=buffer.getChannelData(0)
+ let prev=0
+ for(let i=0;i<samples.length;i++){
+  const t=i/rate,noise=Math.random()*2-1
+  const hit=(noise-prev)*.21*Math.exp(-t*640)
+  prev=noise
+  const ring=.16*Math.sin(2*Math.PI*1730*t)*Math.exp(-t*235)+.09*Math.sin(2*Math.PI*3270*t)*Math.exp(-t*375)
+  const body=.13*Math.sin(2*Math.PI*386*t)*Math.exp(-t*105)
+  const u=t-.009
+  const returnHit=u<0?0:(.08*noise+.07*Math.sin(2*Math.PI*990*u))*Math.exp(-u*380)
+  samples[i]=(hit+ring+body+returnHit)*Math.min(1,t*6000)
+ }
+ return buffer
+}
+
 const reelTick=(()=>{
  const Context=window.AudioContext||window.webkitAudioContext
  const button=$('#reelSound')
  if(!Context)return ()=>{}
- let audio,hinted=false,enabled=true,last=-Infinity
+ const pending=new Set()
+ let audio,tooth,hinted=false,enabled=true,last=-Infinity
  try{enabled=localStorage.getItem('shimei-reel-sound')!=='off'}catch{}
  function sync(){
   button.hidden=false
   button.setAttribute('aria-pressed',String(enabled))
-  button.title=enabled?'关闭滑动音效':'开启滑动音效'
+  button.title=enabled?'关闭齿轮音效':'开启齿轮音效'
  }
- function tick(){
+ function tick(single=false){
   const now=performance.now()
-  if(!enabled||document.hidden||now-last<48)return
+  if(!enabled||document.hidden||now-last<22)return
   try{
    if(!audio&&navigator.userActivation&&!navigator.userActivation.hasBeenActive){
     if(!hinted){
@@ -72,19 +114,22 @@ const reelTick=(()=>{
     audio.resume().catch(()=>{})
    }
    if(audio.state==='closed')return
+   const elapsed=now-last
    last=now
-   const t=audio.currentTime
-   const tone=audio.createOscillator(),gain=audio.createGain()
-   tone.type='sine'
-   tone.frequency.setValueAtTime(920,t)
-   tone.frequency.exponentialRampToValueAtTime(430,t+.05)
-   gain.gain.setValueAtTime(0,t)
-   gain.gain.linearRampToValueAtTime(.085,t+.003)
-   gain.gain.exponentialRampToValueAtTime(.0001,t+.085)
-   tone.connect(gain)
-   gain.connect(audio.destination)
-   tone.start(t)
-   tone.stop(t+.09)
+   tooth??=gearTooth(audio)
+   const spacing=single ? .024 : Math.max(.026,Math.min(.059,elapsed/4400))
+   const count=single?Math.min(4,single):4
+   for(let i=0;i<count;i++){
+    const node=audio.createBufferSource(),gain=audio.createGain()
+    node.buffer=tooth
+    node.playbackRate.value=.94+.09*Math.random()+.025*(i%2)
+    gain.gain.value=(i===count-1 ? .46 : .31)*(1-.09*(i%2))
+    node.connect(gain)
+    gain.connect(audio.destination)
+    pending.add(node)
+    node.onended=()=>pending.delete(node)
+    node.start(audio.currentTime+i*spacing)
+   }
   }catch{}
  }
  button.onclick=()=>{
@@ -92,6 +137,7 @@ const reelTick=(()=>{
   try{localStorage.setItem('shimei-reel-sound',enabled?'on':'off')}catch{}
   sync()
   if(enabled)tick()
+  else for(const node of pending)node.stop()
  }
  sync()
  return tick
@@ -122,29 +168,33 @@ const reelTick=(()=>{
 
  reel.addEventListener('dragstart',e=>e.preventDefault())
  reel.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='mouse'||e.button!==0||drag)return
+  if(e.isPrimary===false||e.button!==0||drag)return
   ignoreClick=false
   const index=activeIndex()
   if(index<0||reel.children.length<2)return
-  const stride=reel.children[1].offsetLeft-reel.children[0].offsetLeft
-  drag={id:e.pointerId,x:e.clientX,left:reel.scrollLeft,index,next:index,stride:Math.max(1,stride)}
+  const stride=reel.children[index].offsetWidth*.74
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,tooth:0,index,next:index,stride:Math.max(1,stride)}
  })
  reel.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return
-  if(!(e.buttons&1)){finish(e,true);return}
+  if(e.pointerType==='mouse'&&!(e.buttons&1)){finish(e,true);return}
   const dx=drag.x-e.clientX
   if(!drag.moved){
    if(Math.abs(dx)<6)return
+   if(e.pointerType!=='mouse'&&Math.abs(e.clientY-drag.y)>Math.abs(dx)){drag=null;return}
    drag.moved=true
    reel.setPointerCapture(e.pointerId)
    reel.classList.add('dragging')
   }
-  reel.scrollLeft=drag.left+dx
-  const steps=Math.floor(Math.abs(dx)/drag.stride+.65)
-  const next=bounded(drag.index+Math.sign(dx)*steps)
-  if(next!==drag.next){
-   drag.next=next
-   reelTick()
+  const n=reel.children.length
+  const travel=Math.max(1-n,Math.min(n-1,dx/drag.stride))
+  const position=(drag.index+travel+n)%n
+  foldReel(position)
+  drag.next=Math.round(position)%n
+  const tooth=Math.round(travel*4)
+  if(tooth!==drag.tooth){
+   reelTick(Math.abs(tooth-drag.tooth))
+   drag.tooth=tooth
   }
  })
  function finish(e,cancel=false){
@@ -157,7 +207,7 @@ const reelTick=(()=>{
   reel.classList.remove('dragging')
   if(reel.hasPointerCapture(d.id))reel.releasePointerCapture(d.id)
   if(cancel||d.next===d.index){
-   reel.scrollTo({left:d.left,behavior:motionOK()?'smooth':'instant'})
+   foldReel(activeIndex())
   }else chooseTheme(d.next,false)
  }
  reel.addEventListener('pointerup',e=>finish(e))
@@ -209,8 +259,8 @@ function drawExhibit(atlas,data){
   b.classList.toggle('active',index===i)
   b.setAttribute('aria-pressed',String(index===i))
  })
- const target=track[index]
- reel.scrollTo({left:target.offsetLeft-(reel.clientWidth-target.offsetWidth)/2,behavior:transition?'smooth':'instant'})
+ foldReel(index)
+ if(reel.contains(document.activeElement))track[index].focus({preventScroll:true})
  const stage=$('.scenery')
  stage.querySelector('.veil')?.remove()
  const old=stage.lastElementChild

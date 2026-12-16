@@ -16,14 +16,6 @@
 .transport button:hover,.transport button[aria-pressed=true]{background:white;color:#102f37}
 .transport span{margin:0 8px;font-size:19px;white-space:nowrap}
 .transport #roomSound{width:auto;padding:0 15px;border-radius:32px;font-size:13px;letter-spacing:.1em}
-#exhibit #filters{position:relative;grid-area:1/2/3;align-items:center;gap:clamp(10px,1vw,18px);margin:0;padding:10px 24px 10px 8px;overflow:auto hidden;scroll-snap-type:x proximity;mask-image:linear-gradient(90deg,transparent,#000 8px,#000 94%,transparent)}
-#exhibit #filters button{position:relative;flex:none;isolation:isolate;width:clamp(94px,8.6vw,148px);aspect-ratio:.7;border-radius:10px;border:1px solid #ffffff60;overflow:hidden;padding:10px 5px 16px;align-items:end;background:#174351;color:white;scroll-snap-align:center;transform:scale(.96);transition:transform .6s,opacity .5s;opacity:.87;box-shadow:0 8px 15px #04141b30}
-#filters img,#filters button:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform 1s}
-#filters button:after{content:'';z-index:-1;background:linear-gradient(transparent 34%,#031822e6)}
-#filters span{max-width:100%;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 5px #000}
-#exhibit #filters button.active{opacity:1;transform:scale(1.035);outline:1px solid var(--accent);outline-offset:3px;border-color:#fff}
-#exhibit #filters button:focus-visible{outline:2px dashed white;outline-offset:2px}
-@media(hover:hover){html:not(.quiet) #exhibit #filters button:hover{transform:translateY(-5px);opacity:1}html:not(.quiet) #filters button:hover img{transform:scale(1.12)}}
 #cards.editorial,#cards.collection{grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(34px,4vw,70px) 4%;counter-reset:plate}
 #cards.collection{gap:18px}
 .collection .atlas{grid-column:span 5;min-height:clamp(230px,24vw,400px)}
@@ -59,8 +51,6 @@
  #exhibit{grid-template-columns:1fr;padding:26px 0 16px 5%;gap:14px}
  .caption h3{margin:10px 0 6px}
  .caption p{font-size:13px}
- #exhibit #filters{grid-area:3/1;margin-left:-6px;padding-left:7px}
- #exhibit #filters button{width:84px;font-size:12px;padding-bottom:10px;aspect-ratio:.78}
  .transport button{height:35px;width:35px}
  .scenery:after{background:linear-gradient(100deg,#041d29bb,transparent),linear-gradient(0deg,#041724c9,transparent 85%)}
  .editorial .leadStory .open{display:block}
@@ -93,13 +83,7 @@ html.quiet #exhibit *{transition:none}
 .scenery .veil{position:absolute;inset:0;background:radial-gradient(ellipse at 45% 65%,#e3f8ffbf,transparent 55%),radial-gradient(ellipse at 64% 40%,#e2f8ff94,transparent 40%);pointer-events:none}
 [data-fx=light] .scenery .veil{background:linear-gradient(112deg,transparent 32%,#ffe19777 44%,#fffad7 50%,#f6995559 55%,transparent 72%);mix-blend-mode:screen}
 [data-fx=ink] .scenery .veil{background:radial-gradient(ellipse at 43% 40%,#102634,transparent 45%),radial-gradient(ellipse at 58% 80%,#123442,transparent 55%)}
-@media(min-width:851px){
- #exhibit #filters{perspective:1000px;padding-block:16px}
- #exhibit #filters button:not(.active){transform:rotateY(12deg) scale(.91);opacity:.78}
- #exhibit #filters .active~button:not(.active){transform:rotateY(-12deg) scale(.91)}
- #exhibit #filters button.active{transform:scale(1.065)}
-}
-@media(hover:hover){html:not(.quiet) #exhibit #filters button:not(.active):hover{transform:translateY(-5px);opacity:1}}
+
 .editorial .external .photo:after,.editorial .cinema .photo:not(:has(img)):after{display:none}
 .editorial .cinema .paper{align-self:center;margin:0}
 @media(max-width:570px){.editorial .paper{font-size:16px;padding:14px}}
@@ -137,10 +121,23 @@ html.quiet #exhibit *{transition:none}
 .timeline .previewTools{position:static;width:max-content;margin:0 0 8px 8px}
 .timeline .previewTools button{width:36px;height:36px}
 
-/* Mouse dragging is scoped to the filmstrip. Touch keeps native scrolling. */
+#exhibit #filters{position:relative;display:grid;grid-area:1/2/3;grid-template-columns:minmax(0,1fr);place-items:center;isolation:isolate;min-width:0;margin:0;padding:18px 0 24px;overflow:hidden;touch-action:pan-y pinch-zoom;mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
+#exhibit #filters button{position:relative;grid-area:1/1;isolation:isolate;width:min(37%,224px);aspect-ratio:.81;min-width:0;border-radius:14px;border:1px solid #ffffff66;overflow:hidden;padding:10px 5px 18px;align-items:end;background:#174351;color:white;box-shadow:0 9px 20px #02192059,0 0 0 1px #07293636;transition:transform .44s cubic-bezier(.23,.78,.23,1),opacity .28s,border-color .3s}
+#filters img,#filters button:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none}
+#filters button:after{content:'';z-index:-1;background:linear-gradient(105deg,#ffffff21,transparent 18%,transparent 77%,#021b2a55),linear-gradient(transparent 36%,#041d2bd9),rgba(3,23,34,var(--shade,0));transition:background-color .3s}
+#filters span{opacity:var(--label,0);transition:opacity .2s;font-size:clamp(15px,1.25vw,21px);letter-spacing:.1em;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 6px #00161e}
+#exhibit #filters button.active{outline:1px solid var(--accent);outline-offset:4px;border-color:#ffffffe0;box-shadow:0 10px 25px #01161f80}
+#exhibit #filters button:focus-visible{outline:2px dashed white;outline-offset:3px}
+#exhibit #filters.dragging button,#exhibit #filters.dragging span{transition:none}
+#exhibit #filters.dragging button.active{outline:none}
+@media(hover:hover){#exhibit #filters button:not(.active):hover{border-color:var(--accent)}}
+@media(max-width:850px){
+ #exhibit #filters{grid-area:3/1;margin-left:-5%;padding:14px 0 19px}
+ #exhibit #filters button{width:min(39%,172px);aspect-ratio:.82;padding-bottom:14px}
+}
+
 #exhibit #filters,#exhibit #filters button{cursor:grab;user-select:none;-webkit-user-select:none}
 #exhibit #filters img{-webkit-user-drag:none}
-#exhibit #filters.dragging{scroll-snap-type:none;scroll-behavior:auto}
 #exhibit #filters.dragging,#exhibit #filters.dragging button{cursor:grabbing}
 #exhibit #filters.dragging button{pointer-events:none}
 .transport{flex-wrap:wrap}
@@ -149,3 +146,6 @@ html.quiet #exhibit *{transition:none}
 #reelSound[aria-pressed=false] path:first-child{opacity:.48}
 @media(max-width:1000px){.transport{gap:7px}.transport span{margin:0 3px}.transport #roomSound{padding:0 11px}}
 @media(max-width:375px){.transport{gap:5px}.transport span{font-size:16px}}
+
+html.quiet #exhibit #filters *{transition:none}
+@media(prefers-reduced-motion:reduce){#exhibit #filters *{transition:none}}
