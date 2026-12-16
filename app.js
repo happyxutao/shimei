@@ -186,6 +186,7 @@ async function refresh(){
 const like=d=>d.demo?localStorage[d.id]==='1':d.liked
 const categories=()=>[...new Set([...names,...items.filter(d=>!d.deleted).map(d=>d.cat)])]
 function render(){
+ filmPreviews.reset()
  const previousView=cards.dataset.view
  const view=locked()?'locked':JSON.stringify([tab,cat,line,hidden])
  cards.dataset.view=view
@@ -223,6 +224,7 @@ function render(){
  all('article').forEach((a,i)=>{
   const d=filtered[i]
   const cover=a.querySelector('.photo')
+  filmPreviews.bind(a,cover,d)
   a.querySelector('.open').onclick=e=>detail(d,cover,isFilm(d)&&(cover.contains(e.target)||e.detail===0))
   a.querySelector('.heart').onclick=async()=>{
    const adding=!like(d)
@@ -502,3 +504,157 @@ async function unpack(file){
  if(pos!==file.size)throw Error('备份大小不匹配')
  return rows
 }
+
+// One inline player at a time. Its object URL is independent of the detail player.
+const filmPreviews=(()=>{
+ const entries=new Map()
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ let current=null, timer=0
+ function reflect(item){
+  const active=current?.item===item
+  const audible=active&&!current.video.muted
+  const playing=active&&!current.video.paused
+  item.sound.setAttribute('aria-pressed',String(audible))
+  item.sound.title=audible?'关闭声音':'打开声音'
+  item.toggle.title=playing?'暂停预览':'播放预览'
+  item.toggle.setAttribute('aria-label',item.toggle.title+' · '+item.d.title)
+  item.toggle.dataset.playing=String(playing)
+ }
+ function stop(){
+  clearTimeout(timer)
+  if(!current)return
+  const {item,video,url}=current
+  current=null
+  video.pause()
+  video.remove()
+  video.removeAttribute('src')
+  video.load()
+  if(url)URL.revokeObjectURL(url)
+  item.cover.classList.remove('previewing')
+  document.documentElement.removeAttribute('data-film-audio')
+  reflect(item)
+ }
+ function allowed(){return !document.hidden&&!modal.open&&!locked()}
+ function audioState(){
+  if(!current)return
+  const v=current.video
+  document.documentElement.toggleAttribute('data-film-audio',!v.muted&&!v.paused)
+  reflect(current.item)
+ }
+ function play(session){
+  const {video,item}=session
+  video.play().catch(e=>{
+   if(session!==current||e.name==='AbortError')return
+   if(!video.muted){
+    video.muted=true
+    audioState()
+    notice('浏览器已静音，请再点一次喇叭')
+    play(session)
+   }else{
+    item.manual=true
+    stop()
+   }
+  })
+ }
+ async function start(item,audible=false){
+  stop()
+  if(!allowed()||!item.cover.isConnected)return
+  const video=document.createElement('video')
+  const session=current={item,video}
+  const {d,cover}=item
+  video.className='filmPreview'
+  video.setAttribute('aria-hidden','true')
+  video.setAttribute('webkit-playsinline','')
+  video.setAttribute('x5-playsinline','')
+  video.playsInline=true
+  video.defaultMuted=true
+  video.muted=!audible
+  video.loop=true
+  video.disablePictureInPicture=true
+  video.preload='none'
+  video.onplaying=()=>{
+   if(session!==current)return
+   cover.classList.add('previewing')
+   audioState()
+  }
+  video.onvolumechange=video.onpause=()=>{if(session===current)audioState()}
+  video.onerror=()=>{
+   if(session!==current)return
+   item.manual=true
+   stop()
+   if(audible)notice('预览不可用，请点开作品播放')
+  }
+  cover.prepend(video)
+  try{
+   let src
+   if(d.video)src=session.url=URL.createObjectURL(d.video)
+   else if(directFilm(d))src=d.link
+   else{
+    const uid=account.id
+    const signed=unwrap(await films.createSignedUrl(clipPath(uid,d.clip),3600))
+    if(current!==session)return
+    if(account?.id!==uid||!allowed()){stop();return}
+    src=signed.signedUrl
+   }
+   video.src=src
+   session.ready=true
+   play(session)
+  }catch{
+   if(current===session){
+    item.manual=true
+    stop()
+    if(audible)notice('预览不可用，请点开作品重试')
+   }
+  }
+ }
+ function choose(){
+  clearTimeout(timer)
+  if(!allowed()){stop();return}
+  if(current){
+   if(!observer||current.item.ratio>=.25)return
+   stop()
+  }
+  if(reduced.matches||navigator.connection?.saveData)return
+  let next
+  for(const item of entries.values()){
+   if(item.ratio>=.55&&!item.manual&&(!next||item.ratio>next.ratio))next=item
+  }
+  if(next)timer=setTimeout(()=>start(next),200)
+ }
+ const observer=window.IntersectionObserver&&new IntersectionObserver(changes=>{
+  for(const change of changes){
+   const item=entries.get(change.target)
+   if(item)item.ratio=change.intersectionRatio
+  }
+  choose()
+ },{threshold:[0,.25,.55,.8,1]})
+ function bind(article,cover,d){
+  if(!isFilm(d)||(!d.video&&!directFilm(d)&&!(d.clip&&account)))return
+  const bar=document.createElement('div')
+  bar.className='previewTools'
+  bar.innerHTML='<button type="button" class="previewToggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="start" d="M8 5l11 7-11 7Z"/><path class="pause" d="M7 5h3v14H7zm7 0h3v14h-3z"/></svg></button><button type="button" class="previewSound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>'
+  const item={d,cover,ratio:0,toggle:bar.firstElementChild,sound:bar.lastElementChild}
+  item.sound.setAttribute('aria-label','预览声音 · '+d.title)
+  item.toggle.onclick=()=>{
+   item.manual=true
+   if(current?.item===item&&!current.video.paused){stop();return}
+   start(item)
+  }
+  item.sound.onclick=()=>{
+   if(current?.item!==item){start(item,true);return}
+   current.video.muted=!current.video.muted
+   if(current.ready&&current.video.paused)play(current)
+   audioState()
+  }
+  article.append(bar)
+  reflect(item)
+  entries.set(cover,item)
+  observer?.observe(cover)
+ }
+ new MutationObserver(choose).observe(modal,{attributes:true,attributeFilter:['open']})
+ document.addEventListener('visibilitychange',choose)
+ window.addEventListener('pagehide',stop)
+ window.addEventListener('pageshow',choose)
+ reduced.addEventListener?.('change',()=>{stop();choose()})
+ return {bind,reset(){stop();observer?.disconnect();entries.clear()}}
+})()

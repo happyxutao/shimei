@@ -89,7 +89,7 @@
     button.setAttribute('aria-label',enabled ? '静音' : names[scene])
     if(!audio)return
     clearTimeout(timer)
-    const play=enabled && !document.hidden && (here || visible && !hero.hidden) && !dialog.open
+    const play=enabled && !document.documentElement.hasAttribute("data-film-audio") && !document.hidden && (here || visible && !hero.hidden) && !dialog.open
     if(!play){
       fade(master.gain,0,.035)
       timer=setTimeout(()=>audio.suspend().catch(()=>{}),230)
@@ -127,6 +127,7 @@
     }catch{failed()}
   }
   const observer=new MutationObserver(sync)
+  observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-film-audio']})
   observer.observe(hero,{attributes:true,attributeFilter:['data-scene','hidden']})
   observer.observe(room,{attributes:true,attributeFilter:['data-sound','hidden']})
   if(window.IntersectionObserver)new IntersectionObserver(([entry])=>{

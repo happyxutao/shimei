@@ -101,3 +101,17 @@ html.quiet #exhibit *{transition:none}
 .editorial .external .photo:after,.editorial .cinema .photo:not(:has(img)):after{display:none}
 .editorial .cinema .paper{align-self:center;margin:0}
 @media(max-width:570px){.editorial .paper{font-size:16px;padding:14px}}
+
+/* Film previews stay inside the cover. Controls are siblings of the detail button. */
+.photo .filmPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#041820;pointer-events:none;opacity:0}
+.photo.previewing .filmPreview{opacity:1}
+.photo.previewing :is(img,.paper,.offlineLabel),.editorial .cinema .photo.previewing:after{display:none}
+.photo.previewing .badge{z-index:1}
+.previewTools{display:flex;gap:2px;position:absolute;top:12px;left:12px;padding:2px;background:#062431b8;color:white;border:1px solid #ffffff40;border-radius:30px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.previewTools button{width:40px;height:40px;border-radius:50%}
+.previewTools button:is(:hover,:focus-visible),.previewSound[aria-pressed=true]{background:#ffffff30}
+.previewTools svg{width:20px;height:20px;pointer-events:none}
+.previewToggle svg{fill:currentColor}
+.previewToggle[data-playing=true] .start,.previewToggle[data-playing=false] .pause,.previewSound[aria-pressed=true] .off,.previewSound[aria-pressed=false] .on{display:none}
+.timeline .previewTools{position:static;width:max-content;margin:0 0 8px 8px}
+.timeline .previewTools button{width:36px;height:36px}
