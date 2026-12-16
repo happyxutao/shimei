@@ -71,7 +71,24 @@ const clipPath=(uid,id)=>uid+'/'+id
 function unwrap(result){if(result.error)throw result.error;return result.data}
 // Only the last explicitly buffered film stays in memory. Never persist signed URLs.
 let bufferedFilm
-function bindCloudPlayer(d){
+// A delayed signed URL can outlast the browser's user gesture.
+async function playRequested(video,say,failed){
+ try{await video.play()}
+ catch(e){
+  if(!video.isConnected||e.name==='AbortError')return
+  if(e.name!=='NotAllowedError')return failed()
+  video.muted=true
+  try{
+   await video.play()
+   say('已静音播放，点播放器音量键开启声音')
+  }catch(error){
+   if(error.name==='AbortError'||!video.isConnected)return
+   video.muted=false
+   say('点上方视频继续播放')
+  }
+ }
+}
+function bindCloudPlayer(d,playNow=false){
  const uid=account.id, path=clipPath(uid,d.clip)
  const stream=$('#stream'), whole=$('#bufferFilm'), status=$('#playState')
  const cached=()=>bufferedFilm?.path===path && bufferedFilm.blob
@@ -162,10 +179,8 @@ function bindCloudPlayer(d){
     if(!starting||!live())return
     starting=false
     clearTimeout(deadline)
-    v.play().catch(e=>{
-     if(!live()||e.name==='AbortError')return
-     if(e.name==='NotAllowedError')say('已就绪，点上方视频播放')
-     else retry('无法开始播放，请重试或检查视频格式。')
+    playRequested(v,say,()=>{
+     if(live())retry('无法开始播放，请重试或检查视频格式。')
     })
    }
    function check(){
@@ -194,7 +209,7 @@ function bindCloudPlayer(d){
    say(blob?'整片已就绪':'正在缓冲云端原片…')
    v.src=blob?localUrl(blob):url
    // Some mobile browsers only start downloading after play() is requested.
-   if(blob)begin()
+   if(blob||playNow)begin()
    else deadline=setTimeout(begin,4000)
   }catch{
    if(live())retry('加载失败，请检查网络和原片同步状态后重试。')
@@ -202,6 +217,7 @@ function bindCloudPlayer(d){
  }
  idle()
  stream.onclick=()=>start(false)
+ if(playNow)start(false)
 }
 async function upload(user,d){
  if(!d.video||!d.clip||d.video.size>50000000)return null

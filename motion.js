@@ -382,7 +382,7 @@
     const y=to.y+to.height/2-from.y-from.height/2
     const scale=Math.min(.96,to.width/from.width)
     const crop=Math.max(0,(from.height-to.height/scale)/2)
-    modal.querySelector('video')?.pause()
+    stopPlayback()
     leaving=animate(modal,[
       {opacity:1,transform:'none',clipPath:'inset(0 round 24px)'},
       {opacity:0,transform:'translate('+x+'px,'+y+'px) scale('+scale+')',clipPath:'inset('+crop+'px 0 round 14px)'}

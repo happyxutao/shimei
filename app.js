@@ -222,7 +222,8 @@ function render(){
  if(!line)arrangeStories()
  all('article').forEach((a,i)=>{
   const d=filtered[i]
-  a.querySelector('.open').onclick=()=>detail(d,a.querySelector('.photo'))
+  const cover=a.querySelector('.photo')
+  a.querySelector('.open').onclick=e=>detail(d,cover,isFilm(d)&&(cover.contains(e.target)||e.detail===0))
   a.querySelector('.heart').onclick=async()=>{
    const adding=!like(d)
    if(d.demo){localStorage[d.id]=like(d)?'0':'1';render()}
@@ -272,11 +273,16 @@ function stopPlayback(){
  const video=$('#content video.detail')
  if(video){video.pause();video.removeAttribute('src');video.load()}
 }
-function detail(d,source){
+function detail(d,source,playNow=false){
  show(`${player(d)}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2><p>${esc(d.body)}</p>
  ${mediaActions(d)}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`)
  window.journalMotion?.openFrom(source)
- if($('#stream'))bindCloudPlayer(d)
+ const video=$('#content video.detail')
+ if($('#stream'))bindCloudPlayer(d,playNow&&!video)
+ if(playNow&&video)playRequested(video,text=>{
+  if(!video.isConnected||!modal.open)return
+  if(text)notice(text)
+ },()=>{if(video.isConnected&&modal.open)notice('视频未能播放，请检查文件或作品链接。')})
  $('#edit').onclick=()=>edit(d.demo?{cat:d.cat}:d)
  if(!d.demo)$('#del').onclick=async()=>{if(confirm('确定删除这篇手记？下次同步也会删除云端副本。')){await write([{id:d.id,deleted:true,rev:Date.now()}]);modal.close();notice('手记已删除')}}
 }
