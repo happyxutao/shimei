@@ -21,12 +21,13 @@ function clearExhibit(){
  currentCover=currentTheme=lastTab=undefined
  covers=[]
 }
-function chooseTheme(i){
+function chooseTheme(i,clickSound=true){
  const buttons=all('#filters button')
  if(!buttons.length)return
  const index=(i+buttons.length)%buttons.length
  const next=index?buttons[index].textContent:''
  if(next===cat)return
+ if(clickSound)reelTick()
  cat=next
  render()
 }
@@ -40,6 +41,138 @@ reel.onkeydown=e=>{
  else stepTheme(e.key==='ArrowRight'?1:-1)
  $('#filters .active')?.focus({preventScroll:true})
 }
+
+// The short, locally synthesized detent is independent of the ambient sound.
+const reelTick=(()=>{
+ const Context=window.AudioContext||window.webkitAudioContext
+ const button=$('#reelSound')
+ if(!Context)return ()=>{}
+ let audio,hinted=false,enabled=true,last=-Infinity
+ try{enabled=localStorage.getItem('shimei-reel-sound')!=='off'}catch{}
+ function sync(){
+  button.hidden=false
+  button.setAttribute('aria-pressed',String(enabled))
+  button.title=enabled?'关闭滑动音效':'开启滑动音效'
+ }
+ function tick(){
+  const now=performance.now()
+  if(!enabled||document.hidden||now-last<48)return
+  try{
+   if(!audio&&navigator.userActivation&&!navigator.userActivation.hasBeenActive){
+    if(!hinted){
+     hinted=true
+     notice('点击一张分类卡片，即可听到滑动音效')
+    }
+    return
+   }
+   audio??=new Context()
+   if(audio.state!=='running'){
+    // Avoid queuing wheel sounds until the first user gesture.
+    if(navigator.userActivation&&!navigator.userActivation.hasBeenActive)return
+    audio.resume().catch(()=>{})
+   }
+   if(audio.state==='closed')return
+   last=now
+   const t=audio.currentTime
+   const tone=audio.createOscillator(),gain=audio.createGain()
+   tone.type='sine'
+   tone.frequency.setValueAtTime(920,t)
+   tone.frequency.exponentialRampToValueAtTime(430,t+.05)
+   gain.gain.setValueAtTime(0,t)
+   gain.gain.linearRampToValueAtTime(.085,t+.003)
+   gain.gain.exponentialRampToValueAtTime(.0001,t+.085)
+   tone.connect(gain)
+   gain.connect(audio.destination)
+   tone.start(t)
+   tone.stop(t+.09)
+  }catch{}
+ }
+ button.onclick=()=>{
+  enabled=!enabled
+  try{localStorage.setItem('shimei-reel-sound',enabled?'on':'off')}catch{}
+  sync()
+  if(enabled)tick()
+ }
+ sync()
+ return tick
+})()
+
+;(()=>{
+ let drag=null,ignoreClick=false,sum=0,lastWheel=-Infinity,lastStep=-Infinity
+ const activeIndex=()=>Array.from(reel.children).indexOf(reel.querySelector('.active'))
+ const bounded=i=>Math.max(0,Math.min(reel.children.length-1,i))
+ reel.addEventListener('wheel',e=>{
+  if(e.ctrlKey||e.metaKey||drag||!e.cancelable)return
+  const i=activeIndex()
+  const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY
+  if(i<0||!delta)return
+  const now=performance.now(),dir=Math.sign(delta)
+  if(now-lastWheel>150||Math.sign(sum)!==dir)sum=0
+  lastWheel=now
+  // Let the page scroll normally when moving beyond either end.
+  if(bounded(i+dir)===i){sum=0;return}
+  e.preventDefault()
+  if(now-lastStep<125)return
+  sum+=delta*(e.deltaMode===1?16:e.deltaMode===2?reel.clientWidth:1)
+  if(Math.abs(sum)<32)return
+  sum=0
+  lastStep=now
+  chooseTheme(i+dir)
+ },{passive:false})
+
+ reel.addEventListener('dragstart',e=>e.preventDefault())
+ reel.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='mouse'||e.button!==0||drag)return
+  ignoreClick=false
+  const index=activeIndex()
+  if(index<0||reel.children.length<2)return
+  const stride=reel.children[1].offsetLeft-reel.children[0].offsetLeft
+  drag={id:e.pointerId,x:e.clientX,left:reel.scrollLeft,index,next:index,stride:Math.max(1,stride)}
+ })
+ reel.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  if(!(e.buttons&1)){finish(e,true);return}
+  const dx=drag.x-e.clientX
+  if(!drag.moved){
+   if(Math.abs(dx)<6)return
+   drag.moved=true
+   reel.setPointerCapture(e.pointerId)
+   reel.classList.add('dragging')
+  }
+  reel.scrollLeft=drag.left+dx
+  const steps=Math.floor(Math.abs(dx)/drag.stride+.65)
+  const next=bounded(drag.index+Math.sign(dx)*steps)
+  if(next!==drag.next){
+   drag.next=next
+   reelTick()
+  }
+ })
+ function finish(e,cancel=false){
+  if(!drag||drag.id!==e.pointerId)return
+  const d=drag
+  drag=null
+  if(!d.moved)return
+  ignoreClick=true
+  setTimeout(()=>{ignoreClick=false},350)
+  reel.classList.remove('dragging')
+  if(reel.hasPointerCapture(d.id))reel.releasePointerCapture(d.id)
+  if(cancel||d.next===d.index){
+   reel.scrollTo({left:d.left,behavior:motionOK()?'smooth':'instant'})
+  }else chooseTheme(d.next,false)
+ }
+ reel.addEventListener('pointerup',e=>finish(e))
+ reel.addEventListener('pointercancel',e=>finish(e,true))
+ reel.addEventListener('lostpointercapture',e=>finish(e,true))
+ reel.addEventListener('pointerleave',e=>{if(!drag?.moved)finish(e,true)})
+ reel.addEventListener('click',e=>{
+  if(ignoreClick&&e.detail){
+   ignoreClick=false
+   e.preventDefault()
+   e.stopImmediatePropagation()
+  }
+ },true)
+})()
+
 let touch
 exhibit.addEventListener('touchstart',e=>{
  touch=e.touches.length===1&&!e.target.closest('button,#filters')?e.touches[0]:null

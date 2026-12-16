@@ -134,3 +134,16 @@ html.quiet #exhibit *{transition:none}
 .previewToggle[data-playing=true] .start,.previewToggle[data-playing=false] .pause,.previewSound[aria-pressed=true] .off,.previewSound[aria-pressed=false] .on{display:none}
 .timeline .previewTools{position:static;width:max-content;margin:0 0 8px 8px}
 .timeline .previewTools button{width:36px;height:36px}
+
+/* Mouse dragging is scoped to the filmstrip. Touch keeps native scrolling. */
+#exhibit #filters,#exhibit #filters button{cursor:grab;user-select:none;-webkit-user-select:none}
+#exhibit #filters img{-webkit-user-drag:none}
+#exhibit #filters.dragging{scroll-snap-type:none;scroll-behavior:auto}
+#exhibit #filters.dragging,#exhibit #filters.dragging button{cursor:grabbing}
+#exhibit #filters.dragging button{pointer-events:none}
+.transport{flex-wrap:wrap}
+.transport #reelSound[aria-pressed=true]{background:#d2f4eb26;color:var(--accent);border-color:var(--accent)}
+#reelSound[aria-pressed=true] .muteStroke{display:none}
+#reelSound[aria-pressed=false] path:first-child{opacity:.48}
+@media(max-width:1000px){.transport{gap:7px}.transport span{margin:0 3px}.transport #roomSound{padding:0 11px}}
+@media(max-width:375px){.transport{gap:5px}.transport span{font-size:16px}}
