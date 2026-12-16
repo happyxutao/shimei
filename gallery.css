@@ -247,3 +247,14 @@ footer .signature{display:inline-flex;align-items:center;gap:10px;color:#d9ede6}
 @media(any-pointer:coarse){
  .editorial .isPlaying .previewTools,.editorial .isPlaying .heart{opacity:1!important;pointer-events:auto!important}
 }
+
+#filters .foldArt{position:absolute;inset:0;z-index:-2;pointer-events:none;background:url('assets/v80/folds.webp') no-repeat;background-size:300% 300%}
+#filters .tile0{background-position:0% 0%}
+#filters .tile1{background-position:50% 0%}
+#filters .tile2{background-position:100% 0%}
+#filters .tile3{background-position:0% 50%}
+#filters .tile4{background-position:50% 50%}
+#filters .tile5{background-position:100% 50%}
+#filters .tile6{background-position:0% 100%}
+#filters .tile7{background-position:50% 100%}
+#filters .tile8{background-position:100% 100%}

@@ -241,12 +241,15 @@ function drawExhibit(atlas,data){
  const index=list.indexOf(cat)
  const images=list.map((c,i)=>{
   const source=themes[i]?.[0]??data.find(d=>d.cat===c&&d.img)?.img??(c.includes('食')?5:10)
-  return typeof source==='number'?asset(source):source
+  return typeof source==='number'?previewArt(asset(source)):source
  })
  const rebuild=list.length!==covers.length||list.some((c,i)=>covers[i]?.name!==c||covers[i]?.img!==images[i])
  if(rebuild){
   covers=list.map((name,i)=>({name,img:images[i]}))
-  reel.innerHTML=list.map((c,i)=>'<button title="'+esc(c||'全部')+'"><img alt="" src="'+esc(images[i])+'"><span>'+esc(c||'全部')+'</span></button>').join('')
+  reel.innerHTML=list.map((c,i)=>{
+   const preview=i<9?'<i class="foldArt tile'+i+'" aria-hidden="true"></i>':'<img loading="lazy" decoding="async" alt="" src="'+esc(images[i])+'">'
+   return '<button title="'+esc(c||'全部')+'">'+preview+'<span>'+esc(c||'全部')+'</span></button>'
+  }).join('')
   all('#filters button').forEach((b,i)=>b.onclick=()=>chooseTheme(i))
  }
  const changed=currentTheme!==cat||lastTab!==tab
@@ -266,6 +269,8 @@ function drawExhibit(atlas,data){
  const old=stage.lastElementChild
  const shot=new Image()
  shot.alt=''
+ shot.decoding='async'
+ shot.fetchPriority=transition?'auto':'low'
  shot.src=images[index]
  stage.replaceChildren(...(transition&&old?[old]:[]),shot)
  exhibit.dataset.fx=fx

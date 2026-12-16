@@ -1,50 +1,78 @@
-const release=78
+const release=80
 const version='shimei-public-v'+release
-const files=['./','style.css?v=78','app.js?v=78','gallery.js?v=78','gallery.css?v=78','motion.js?v=71','sound.js?v=72','cloud.js?v=73','supabase.js','fonts/ink.woff','fonts/read.woff','fonts/leaf.woff','assets/shimei.svg']
-const photos=new Set(['assets/tide.jpg','assets/fjord-phone.webp','assets/fjord-wide.webp',...[13,1,10,6,5,0,16,15,4].map(n=>'assets/'+n+'.jpg')])
-// Cache just the public photos requested on this device. Never block installation on an image.
-async function photo(request){
- const cache=await caches.open(version)
- const hit=await cache.match(request)
- if(hit)return hit
- const res=await fetch(request)
- if(res.ok&&res.headers.get('Content-Type')?.startsWith('image/')){
-  try{await cache.put(request,res.clone())}catch{}
+const artCache='shimei-art-v80'
+const files=['style.css?v=80','app.js?v=80','gallery.js?v=80','gallery.css?v=80','motion.js?v=71','sound.js?v=72','cloud.js?v=80','fonts/ink80.woff','fonts/read80.woff','fonts/leaf.woff','assets/shimei.svg']
+const artwork=new Set([
+ 'assets/fjord-phone.webp','assets/fjord-wide.webp','assets/tide.jpg','assets/tide-phone.webp',
+ ...[0,4,5,6,15,16].map(i=>'assets/v80/memory'+i+'.webp'),
+ 'assets/v80/folds.webp',...[0,4,5,6,13,15,16].map(i=>'assets/v80/view'+i+'.webp'),
+ ...[13,1,10,6,5,0,16,15,4].map(i=>'assets/'+i+'.jpg'),
+ 'fonts/ink.woff','fonts/read.woff','fonts/ink-full.woff','supabase.js'
+])
+// Only public files in the allowlist. No user media, signed links or API responses.
+async function cached(request,store){
+ const cache=await caches.open(store)
+ const found=await cache.match(request)
+ if(found)return found
+ const response=await fetch(request)
+ if(response.ok&&response.status===200&&!response.redirected){
+  try{await cache.put(request,response.clone())}catch{}
  }
- return res
+ return response
 }
-self.addEventListener('install',e=>e.waitUntil((async()=>{
+self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(version)
- const home=await fetch('./index.html?release='+release,{cache:'no-store'})
- if(!home.ok||!(await home.clone().text()).includes('data-release="'+release+'"'))throw Error('Waiting for matching release')
- await cache.addAll(files.slice(1))
+ const matches=async r=>r.ok&&(await r.clone().text()).includes('data-release="'+release+'"')
+ let home=await fetch('./',{cache:'force-cache'})
+ if(!await matches(home)){
+  home=await fetch('./index.html?release='+release,{cache:'no-store'})
+  if(!await matches(home))throw Error('Waiting for matching release')
+ }
+ await cache.addAll(files.map(path=>new Request(new URL(path,self.registration.scope),{cache:'force-cache'})))
  await cache.put('./',home)
  await self.skipWaiting()
 })()))
-self.addEventListener('activate',e=>e.waitUntil((async()=>{
- for(const key of await caches.keys())if(key.startsWith('shimei-public-')&&key!==version)await caches.delete(key)
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ for(const key of await caches.keys()){
+  if(key.startsWith('shimei-public-v')&&key!==version)await caches.delete(key)
+ }
  await self.clients.claim()
- for(const client of await self.clients.matchAll())if(client.url.startsWith(self.registration.scope))client.postMessage({release})
+ for(const client of await self.clients.matchAll()){
+  if(client.url.startsWith(self.registration.scope))client.postMessage({release})
+ }
 })()))
-self.addEventListener('fetch',e=>{
- if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope))return
- const path=e.request.url.slice(self.registration.scope.length)
- if(e.request.mode==='navigate'){
-  e.respondWith(fetch(e.request,{cache:'no-store'}).then(r=>{
-   if(!r.ok)throw Error()
-   return r
-  }).catch(()=>caches.match('./')))
- }else if(photos.has(path))e.respondWith(photo(e.request))
- else if(files.includes(path))e.respondWith(caches.match(e.request).then(hit=>hit||fetch(e.request)))
+self.addEventListener('fetch',event=>{
+ const req=event.request
+ if(req.method!=='GET'||!req.url.startsWith(self.registration.scope)||req.headers.has('range'))return
+ const path=req.url.slice(self.registration.scope.length)
+ if(req.mode==='navigate'){
+  const entry=path.split('?')[0]
+  if(entry!==''&&entry!=='index.html')return
+  event.respondWith((async()=>{
+   const cache=await caches.open(version)
+   const home=await cache.match('./')
+   // Explicit reload, update button and auth redirects always check the network.
+   if(home&&!path.includes('?')&&req.cache==='default')return home
+   try{
+    const res=await fetch(req,{cache:'no-store'})
+    if(res.ok||!home)return res
+   }catch(e){if(!home)throw e}
+   return home
+  })())
+ }else if(artwork.has(path))event.respondWith(cached(req,artCache))
+ else if(files.includes(path))event.respondWith(cached(req,version))
 })
-
-self.addEventListener('message',e=>{
- if(e.data!=='warm-gallery')return
- e.waitUntil((async()=>{
-  const cache=await caches.open(version)
-  for(const file of photos){
-   if(!file.endsWith('.jpg')||await cache.match(file))continue
-   try{await cache.add(file)}catch{}
+// Reuse only HTTP-cached resources already displayed on the first, uncontrolled visit.
+self.addEventListener('message',event=>{
+ if(event.data?.type!=='keep-public'||!Array.isArray(event.data.paths))return
+ event.waitUntil((async()=>{
+  const cache=await caches.open(artCache)
+  for(const path of new Set(event.data.paths)){
+   if(!artwork.has(path)||await cache.match(path))continue
+   try{
+    const r=await fetch(path,{mode:'same-origin',cache:'only-if-cached'})
+    if(r.status===200&&!r.redirected)await cache.put(path,r)
+   }catch{}
   }
  })())
 })

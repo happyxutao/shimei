@@ -1,7 +1,5 @@
 // Private cloud. The publishable key only identifies the project. RLS enforces access.
-const cloud = supabase.createClient('https://mhnstrsgqibhurehqrnl.supabase.co','sb_publishable_6WLePFm8ulgsGnlSqCgJog_Honmrov0',{
- auth:{storageKey:'shimei-auth-v1',flowType:'implicit',persistSession:true,autoRefreshToken:true}
-})
+let cloud, films, cloudReady
 let account=null, syncing=false, changed=false, scheduleId, message='本机保存', state='local'
 const knownClips=new Set()
 const locked=()=>!!localStorage.shimeiOwner&&!account
@@ -24,6 +22,7 @@ function loginPanel(){
  <p class="hint" role="status" id="authResult"></p></form>`
 }
 function bindLogin(){
+ ensureCloud().catch(()=>{})
  if(account){
   $('#retry').onclick=()=>plan(0)
   $('#exitAccount').onclick=async()=>{
@@ -41,6 +40,8 @@ function bindLogin(){
   const buttons=[...f.querySelectorAll('button')]
   buttons.forEach(b=>b.disabled=true);out.textContent='正在连接…'
   try{
+   await ensureCloud()
+   if(!f.isConnected||!modal.open)return
    const res=action==='register'?await cloud.auth.signUp({email,password}):
     action==='link'?await cloud.auth.signInWithOtp({email,options:{shouldCreateUser:false}}):
     await cloud.auth.signInWithPassword({email,password})
@@ -66,7 +67,7 @@ function plan(delay=550){
  if(!navigator.onLine)return report('离线保存 · 联网后自动同步','warn')
  scheduleId=setTimeout(exchange,delay)
 }
-const films=cloud.storage.from('films')
+
 const clipPath=(uid,id)=>uid+'/'+id
 function unwrap(result){if(result.error)throw result.error;return result.data}
 // Only the last explicitly buffered film stays in memory. Never persist signed URLs.
@@ -313,7 +314,26 @@ async function acceptRemote(row,previous){
  return accepted
 }
 
-cloud.auth.onAuthStateChange((event,session)=>{
+// Start the SDK immediately for existing sessions and email callbacks only.
+function ensureCloud(){
+ if(cloudReady)return cloudReady
+ const sdk=window.supabase?Promise.resolve():new Promise((ok,no)=>{
+  const script=document.createElement('script')
+  script.src='supabase.js'
+  script.onload=()=>{script.remove();ok()}
+  script.onerror=()=>{script.remove();no(Error('云同步组件加载失败'))}
+  document.head.append(script)
+ })
+ cloudReady=sdk.then(()=>{
+  cloud=window.supabase.createClient('https://mhnstrsgqibhurehqrnl.supabase.co','sb_publishable_6WLePFm8ulgsGnlSqCgJog_Honmrov0',{
+ auth:{storageKey:'shimei-auth-v1',flowType:'implicit',persistSession:true,autoRefreshToken:true}
+})
+  films=cloud.storage.from('films')
+  cloud.auth.onAuthStateChange(onSession)
+ }).catch(e=>{cloudReady=null;throw e})
+ return cloudReady
+}
+function onSession(event,session){
  const old=account
  account=session?.user||null
  if(old?.id!==account?.id){
@@ -328,8 +348,15 @@ cloud.auth.onAuthStateChange((event,session)=>{
   if(modal.open)modal.close()
   clearTimeout(scheduleId);knownClips.clear();report('请重新登录','warn');render()
  }else report('登录后自动同步')
-})
-addEventListener('online',()=>plan(50))
+}
+function restoreCloud(){
+ if(localStorage.getItem('shimei-auth-v1')||localStorage.shimeiOwner||/access_token=|error_description=|[?&]code=/.test(location.href)){
+  ensureCloud().catch(()=>report('云端连接失败，点击重试','warn'))
+ }else if(!cloud)report('登录后自动同步')
+}
+restoreCloud()
+addEventListener('storage',e=>{if(e.key==='shimei-auth-v1'&&e.newValue&&!cloud)restoreCloud()})
+addEventListener('online',()=>{if(!cloud)restoreCloud();plan(50)})
 addEventListener('offline',()=>{if(account)report('离线保存 · 联网后自动同步','warn')})
 addEventListener('focus',()=>plan())
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)plan()})
@@ -375,7 +402,9 @@ addEventListener('pageshow',e=>{if(e.persisted)checkVersion()})
 addEventListener('online',()=>{lastCheck=0;checkVersion()})
 if('serviceWorker' in navigator&&location.protocol==='https:'){
  navigator.serviceWorker.addEventListener('message',e=>showUpdate(e.data?.release))
- navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{})
+ const install=()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{})
+ if(document.readyState==='complete')install()
+ else addEventListener('load',install,{once:true})
 }
 })()
 $('#cloudHint').onclick=()=>$('#sync').click()

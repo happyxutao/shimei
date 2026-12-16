@@ -25,16 +25,21 @@ const cats={
  生命之美:'萌芽、成长、绽放、凋零、新生'
 }
 const names=Object.keys(cats), asset=n=>'assets/'+n+'.jpg'
+// Only transform built-in art; personal photos and detail downloads keep their sources.
+const previewArt=src=>/^assets\/(0|4|5|6|13|15|16)\.jpg$/.test(src)
+ ?src.replace(/^assets\/(\d+)\.jpg$/,'assets/v80/view$1.webp'):src
 const scenes=[
  ['assets/fjord-wide.webp','拾起日常里\n闪光的瞬间','写下眼前的风景，也写下心里的回响。','峡湾与远行者'],
  ['assets/tide.jpg','在潮汐间\n听见时间','海浪把今天的最后一点光，送到脚边。','落日海岸'],
- [asset(13),'暮色漫过\n山的轮廓','远山一层层淡去，晚风有了形状。','暮色远山']
+ [previewArt(asset(13)),'暮色漫过\n山的轮廓','远山一层层淡去，晚风有了形状。','暮色远山']
 ]
 const previews=[$('#vista').src,...Array.from($('#scenePreviews').content.querySelectorAll('img'),el=>el.src)]
 // Only public sample art is fetched over the network. Use the entry text while offline.
 document.addEventListener('error',event=>{
  const img=event.target
  if(!(img instanceof HTMLImageElement)||!img.getAttribute('src')?.startsWith('assets/'))return
+ const small=img.getAttribute('src').match(/^assets\/v80\/(?:view|memory)(\d+)\.webp$/)
+ if(small){img.src=asset(small[1]);return}
  const card=img.closest('.photo,.atlas,#memory,#filters,.scenery')
  if(!card)return
  img.hidden=true
@@ -54,10 +59,18 @@ document.addEventListener('load',event=>{
 addEventListener('online',()=>{
  for(const img of all('img[hidden][src^="assets/"]'))img.src=img.getAttribute('src')
 })
-if('serviceWorker' in navigator&&location.protocol==='https:'){
+// Keep the already-fetched public assets offline without warming the whole gallery.
+if('serviceWorker' in navigator&&location.protocol==='https:'&&performance.getEntriesByType){
  addEventListener('load',()=>{
-  if(!navigator.connection?.saveData)navigator.serviceWorker.ready.then(r=>r.active?.postMessage('warm-gallery')).catch(()=>{})
- })
+  navigator.serviceWorker.ready.then(reg=>{
+   if(!reg.active)return
+   const paths=performance.getEntriesByType('resource')
+    .filter(r=>r.name.startsWith(reg.scope))
+    .map(r=>r.name.slice(reg.scope.length))
+    .filter(p=>/^(assets\/|fonts\/|supabase\.js$)/.test(p)&&!p.includes('?'))
+   reg.active.postMessage({type:'keep-public',paths})
+  }).catch(()=>{})
+ },{once:true})
 }
 const phoneCover=matchMedia('(max-width: 770px)')
 let slide=0,sceneRequest=0,sceneRetry
@@ -82,6 +95,7 @@ function loadScene(){
    full.alt=alt;full.id='vista';current.replaceWith(full)
   }
   full.onerror=()=>{
+   if(index===2&&request===sceneRequest&&full.getAttribute('src')===src){full.src=asset(13);return}
    if(!retry&&request===sceneRequest&&navigator.onLine)
     sceneRetry=setTimeout(()=>upgrade(true),4000)
   }
@@ -129,7 +143,8 @@ function pickMemory(data){
  }else{
   if(card.dataset.record!==featured.id+':'+featured.rev){
    card.dataset.record=featured.id+':'+featured.rev
-   $('#memory img').src=featured.img
+   $('#memory img').fetchPriority='low'
+   $('#memory img').src=featured.demo?previewArt(featured.img).replace('/view','/memory'):featured.img
    $('#memory strong').textContent=featured.title
   }
   card.onclick=()=>detail(featured,card)
@@ -197,7 +212,17 @@ async function refresh(){
 }
 const like=d=>d.demo?localStorage[d.id]==='1':d.liked
 const categories=()=>[...new Set([...names,...items.filter(d=>!d.deleted).map(d=>d.cat)])]
+// Native lazy loading still pulls several screens of demo photos on fast connections.
+const nearPhotos=window.IntersectionObserver&&new IntersectionObserver(changes=>{
+ for(const {target,isIntersecting} of changes){
+  if(!isIntersecting||!target.isConnected||!target.dataset.art)continue
+  nearPhotos.unobserve(target)
+  target.src=target.dataset.art
+  delete target.dataset.art
+ }
+},{rootMargin:'180px 0px'})
 function render(){
+ nearPhotos?.disconnect()
  filmPreviews.reset()
  const previousView=cards.dataset.view
  const view=locked()?'locked':JSON.stringify([tab,cat,line,hidden])
@@ -225,10 +250,10 @@ function render(){
  drawExhibit(atlas,data)
  cards.className=atlas?'collection':line?'timeline':'editorial'
  if(atlas){
-  cards.innerHTML=categories().map((c,i)=>`<button class="atlas" data-id="category-${esc(c)}"><img src="${esc(data.find(d=>d.cat===c&&d.img)?.img||asset([0,5,4,6,13,1,15,16][i%8]))}" alt=""><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
+  cards.innerHTML=categories().map((c,i)=>`<button class="atlas" data-id="category-${esc(c)}"><img loading="lazy" decoding="async" src="${esc(previewArt(data.find(d=>d.cat===c&&d.img)?.img||asset([0,5,4,6,13,1,15,16][i%8])))}" alt=""><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
   all('.atlas').forEach(b=>b.onclick=()=>{go(0,b.querySelector('h3').textContent);$('.heading').scrollIntoView()});reveal();return
  }
- cards.innerHTML=filtered.map((d,i)=>`<article class="${line?"":externalOnly(d)?"cinema external":isFilm(d)?"cinema":"story"}" data-id="${esc(d.id)}"><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${externalOnly(d)?'<span class="badge">作品链接 ↗</span>':''}</div>
+ cards.innerHTML=filtered.map((d,i)=>`<article class="${line?"":externalOnly(d)?"cinema external":isFilm(d)?"cinema":"story"}" data-id="${esc(d.id)}"><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" decoding="async" fetchpriority="low" alt="" '+(d.demo&&nearPhotos?'data-art':'src')+'="'+esc(previewArt(d.img))+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${externalOnly(d)?'<span class="badge">作品链接 ↗</span>':''}</div>
  <div><div class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></div><h3>${esc(d.title)}</h3><p class="snippet">${esc(d.body||d.place)}</p></div></button>
  <button class="heart ${like(d)?'liked':''}" aria-label="${like(d)?'取消收藏':'收藏'}${esc(d.title)}">${icon('heart')}</button></article>`).join('')
  if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===3?'把镜头里的故事，收进你的作品集。':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':tab===3?'添加视频':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit(cat?{cat}:{})}
@@ -236,6 +261,10 @@ function render(){
  all('article').forEach((a,i)=>{
   const d=filtered[i]
   const cover=a.querySelector('.photo')
+  if(d.demo&&nearPhotos){
+   const img=cover.querySelector('img[data-art]')
+   if(img)nearPhotos.observe(img)
+  }
   filmPreviews.bind(a,cover,d)
   a.querySelector('.open').onclick=e=>detail(d,cover,isFilm(d)&&(cover.contains(e.target)||e.detail===0))
   a.querySelector('.heart').onclick=async()=>{
