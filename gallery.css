@@ -51,7 +51,8 @@
 .editorial .wide .photo{aspect-ratio:1.85}
 .editorial .cinema .photo{aspect-ratio:2.39;background:linear-gradient(130deg,#587882,#244552)}
 .editorial .cinema .photo img{object-fit:contain;background:transparent}
-.photo .filmEdges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transform:scale(1.045,1.09);filter:blur(clamp(8px,1.15vw,22px)) saturate(.88) brightness(.88)}
+.photo.previewing{isolation:isolate}
+.photo .filmEdges{position:absolute;z-index:0;inset:0;width:100%;height:100%;pointer-events:none;transform:scale(1.045,1.09);filter:blur(clamp(8px,1.15vw,22px)) saturate(.88) brightness(.88)}
 .editorial .cinema .photo:after{content:"▶";position:absolute;border-radius:50%;padding-left:3px;width:62px;height:62px;display:grid;place-items:center;border:1px solid #ffffff90;background:#082f405e;backdrop-filter:blur(14px);font:22px Arial}
 .editorial .cinema .paper{align-self:start;margin-top:14px}
 @media(max-width:850px){
@@ -104,7 +105,7 @@ html.quiet #exhibit *{transition:none}
 @media(max-width:570px){.editorial .paper{font-size:16px;padding:14px}}
 
 /* Film previews stay inside the cover. Controls are siblings of the detail button. */
-.photo .filmPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;pointer-events:none;opacity:0}
+.photo .filmPreview{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;pointer-events:none;opacity:0}
 .photo.previewing .filmPreview{opacity:1}
 .photo.previewing :is(img,.paper,.offlineLabel),.editorial .cinema .photo.previewing:after{display:none}
 /* Use the image bounds for both the full card and the timeline thumbnail. */

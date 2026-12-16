@@ -579,6 +579,7 @@ const filmPreviews=(()=>{
   clearTimeout(timer)
   if(!current)return
   const {item,video,url}=current
+  clearTimeout(current.deadline)
   current=null
   video.pause()
   video.remove()
@@ -598,37 +599,56 @@ const filmPreviews=(()=>{
   document.documentElement.toggleAttribute('data-film-audio',!v.muted&&!v.paused)
   reflect(current.item)
  }
+ function failed(session){
+  if(session!==current)return
+  const {item,user}=session
+  stop()
+  if(!user&&!item.retried&&navigator.onLine!==false){
+   item.retried=true
+   timer=setTimeout(choose,650)
+   return
+  }
+  item.blocked=true
+  if(user)notice('预览暂时无法播放，请点开作品重试')
+  choose()
+ }
  function play(session){
   const {video,item}=session
   video.play().catch(e=>{
-   if(session!==current||e.name==='AbortError')return
+   if(session!==current||item.manual)return
    if(!video.muted){
     video.muted=true
     audioState()
     notice('浏览器已静音，请再点一次喇叭')
     play(session)
-   }else{
-    item.manual=true
-    stop()
-   }
+   }else if(e.name==='NotAllowedError'){
+    clearTimeout(session.deadline)
+    session.denied=true
+    if(session.user)notice('浏览器未允许播放，请检查网站播放权限')
+    reflect(item)
+   }else failed(session)
   })
  }
- async function start(item,audible=false){
+ async function start(item,audible=false,user=false){
   stop()
   if(!allowed()||!item.cover.isConnected)return
   const video=document.createElement('video')
-  const session=current={item,video}
+  item.manual=false
+  item.blocked=false
+  const session=current={item,video,user}
+  session.deadline=setTimeout(()=>failed(session),15000)
   const {d,cover}=item
   video.className='filmPreview'
   video.setAttribute('aria-hidden','true')
   video.setAttribute('webkit-playsinline','')
   video.setAttribute('x5-playsinline','')
   video.playsInline=true
+  video.setAttribute('playsinline','')
   video.defaultMuted=true
   video.muted=!audible
   video.loop=true
   video.disablePictureInPicture=true
-  video.preload='none'
+  video.preload='auto'
   const seek=item.seek
   function progress(){
    if(current!==session)return
@@ -644,18 +664,16 @@ const filmPreviews=(()=>{
   video.ontimeupdate=video.ondurationchange=video.onseeked=progress
   video.onplaying=()=>{
    if(session!==current)return
+   clearTimeout(session.deadline)
+   session.denied=false
+   item.retried=false
    cover.classList.add('previewing')
    positionSeek(item)
    progress()
    audioState()
   }
   video.onvolumechange=video.onpause=()=>{if(session===current)audioState()}
-  video.onerror=()=>{
-   if(session!==current)return
-   item.manual=true
-   stop()
-   if(audible)notice('预览不可用，请点开作品播放')
-  }
+  video.onerror=()=>failed(session)
   cover.append(video)
   try{
    let src
@@ -671,35 +689,50 @@ const filmPreviews=(()=>{
    video.src=src
    session.ready=true
    play(session)
-  }catch{
-   if(current===session){
-    item.manual=true
-    stop()
-    if(audible)notice('预览不可用，请点开作品重试')
-   }
-  }
+  }catch{failed(session)}
  }
  function choose(){
   clearTimeout(timer)
   if(!allowed()){stop();return}
-  if(current){
-   if(!observer||current.item.ratio>=.25)return
-   stop()
-  }
+  if(current&&observer&&current.item.ratio<.12)stop()
   if(reduced.matches||navigator.connection?.saveData)return
   let next
   for(const item of entries.values()){
-   if(item.ratio>=.55&&!item.manual&&(!next||item.ratio>next.ratio))next=item
+   if(item.ratio>=.32&&!item.manual&&!item.blocked&&(!next||item.ratio>next.ratio))next=item
   }
-  if(next)timer=setTimeout(()=>start(next),200)
+  if(!next)return
+  if(current){
+   const active=current.item
+   if(active===next||active.ratio>=.55&&!current.video.muted||next.ratio<active.ratio+.16)return
+  }
+  timer=setTimeout(()=>start(next),130)
  }
  const observer=window.IntersectionObserver&&new IntersectionObserver(changes=>{
   for(const change of changes){
    const item=entries.get(change.target)
-   if(item)item.ratio=change.intersectionRatio
+   if(!item)continue
+   item.ratio=change.intersectionRatio
+   if(item.ratio<.12){
+    item.blocked=false
+    item.retried=false
+   }
   }
   choose()
- },{threshold:[0,.25,.55,.8,1]})
+ },{threshold:[0,.12,.2,.32,.4,.5,.55,.6,.7,.8,.9,1]})
+ function retryVisible(e){
+  if(!allowed()||reduced.matches||navigator.connection?.saveData)return
+  if(e.target?.closest?.('button,input,a,textarea,select,video'))return
+  if(current?.denied&&current.item.ratio>=.32&&!current.item.manual){
+   current.denied=false
+   play(current)
+  }
+ }
+ document.addEventListener('click',retryVisible)
+ document.addEventListener('keydown',e=>{if(!e.repeat)retryVisible(e)})
+ window.addEventListener('online',()=>{
+  for(const item of entries.values()){item.blocked=false;item.retried=false}
+  choose()
+ })
  function positionSeek({cover,seek}){
   const gap=cover.offsetWidth<180?8:16
   seek.style.left=cover.offsetLeft+gap+'px'
@@ -738,17 +771,20 @@ const filmPreviews=(()=>{
   if(item.poster?.complete)repaint(item)
   item.sound.setAttribute('aria-label','预览声音 · '+d.title)
   item.toggle.onclick=()=>{
-   item.manual=true
    if(current?.item===item&&current.ready){
-    if(current.video.paused)play(current)
-    else current.video.pause()
+    current.user=true
+    item.manual=!current.video.paused
+    if(item.manual)current.video.pause()
+    else play(current)
     audioState()
     return
    }
-   start(item)
+   start(item,false,true)
   }
   item.sound.onclick=()=>{
-   if(current?.item!==item){start(item,true);return}
+   if(current?.item!==item){start(item,true,true);return}
+   current.user=true
+   item.manual=false
    current.video.muted=!current.video.muted
    if(current.ready&&current.video.paused)play(current)
    audioState()
