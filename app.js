@@ -92,6 +92,14 @@ function loadScene(){
 addEventListener('online',loadScene)
 if(phoneCover.addEventListener)phoneCover.addEventListener('change',loadScene)
 else phoneCover.addListener(loadScene)
+const sceneLinks=scenes.map((sceneInfo,index)=>{
+ const b=document.createElement('button')
+ b.title=sceneInfo[3]
+ b.setAttribute('aria-label','切换至'+sceneInfo[3])
+ b.onclick=()=>{if(index!==slide)scene(index)}
+ $('#coverIndex .sceneLinks').append(b)
+ return b
+})
 function scene(n){
  const direction=Math.sign(n-slide)
  window.journalMotion?.beforeScene()
@@ -100,6 +108,8 @@ function scene(n){
  loadScene();$('h1').textContent=t;$('#verse p').textContent=v
  $('#counter').innerHTML='0'+(slide+1)+' <small> / &nbsp;03</small>'
  $('#hero').dataset.scene=String(slide)
+ $('#coverIndex span').textContent=scenes[slide][3]
+ sceneLinks.forEach((b,i)=>b.setAttribute('aria-current',String(i===slide)))
  window.journalMotion?.afterScene(direction)
 }
 scene(0);$('#prev').onclick=()=>scene(slide-1);$('#next').onclick=()=>scene(slide+1)
@@ -204,12 +214,12 @@ function render(){
  const data=[...items.filter(d=>!d.deleted),...hidden?[]:demo].sort((a,b)=>Number(!!a.demo)-Number(!!b.demo)||b.date.localeCompare(a.date)||(b.rev||0)-(a.rev||0))
  if(tab===0)pickMemory(data)
  const filtered=data.filter(d=>(tab!==3||isFilm(d))&&(tab!==2||like(d))&&(!cat||cat===d.cat)&&[d.title,d.body,d.cat,d.place].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
- all('nav button').forEach((b,i)=>b.classList.toggle('active',i===tab))
+ all('nav button').forEach((b,i)=>{b.classList.toggle('active',i===tab);b.setAttribute('aria-current',i===tab?'page':'false')})
  $('#title').textContent=['美学手记','美学图鉴','我的收藏','视频作品'][tab]
  $('#count').textContent=atlas?categories().length+' 类':filtered.length+(tab===3?' 部':' 篇')
  $('#hero').hidden=tab!==0||!$('#query').hidden
  $('#views').hidden=atlas
- all('#views button').forEach((b,i)=>b.classList.toggle('active',i===Number(line)))
+ all('#views button').forEach((b,i)=>{b.classList.toggle('active',i===Number(line));b.setAttribute('aria-pressed',String(i===Number(line)))})
  $('#exhibit').hidden=atlas
  $('#examples').textContent=hidden?'显示示例手记':'隐藏示例手记'
  drawExhibit(atlas,data)
@@ -574,6 +584,7 @@ const filmPreviews=(()=>{
   item.toggle.title=playing?'暂停预览':'播放预览'
   item.toggle.setAttribute('aria-label',item.toggle.title+' · '+item.d.title)
   item.toggle.dataset.playing=String(playing)
+  item.article.classList.toggle('isPlaying',playing)
  }
  function stop(){
   clearTimeout(timer)
@@ -765,7 +776,7 @@ const filmPreviews=(()=>{
    v.currentTime=Math.min(Number(seek.value),v.duration)
    seek.style.setProperty('--played',100*v.currentTime/v.duration+'%')
   }
-  const item={d,cover,seek,ratio:0,toggle:bar.firstElementChild,sound:bar.lastElementChild}
+  const item={article,d,cover,seek,ratio:0,toggle:bar.firstElementChild,sound:bar.lastElementChild}
   item.poster=cover.querySelector('img')
   item.poster?.addEventListener('load',()=>repaint(item))
   if(item.poster?.complete)repaint(item)

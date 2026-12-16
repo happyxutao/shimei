@@ -52,9 +52,9 @@ function foldReel(position){
   const distance=Math.abs(delta),side=Math.sign(delta)
   const fold=Math.min(1,distance)
   const depth=Math.max(0,distance-1)
-  const offset=side*(64*fold+21*Math.min(depth,3))
-  const turn=-side*(52*fold+Math.min(depth,3)*4)
-  const scale=1-.115*fold-.062*Math.min(depth,3)
+  const offset=side*(63*fold+20*Math.min(depth,3))
+  const turn=-side*(54*fold+Math.min(depth,3)*4)
+  const scale=1-.10*fold-.065*Math.min(depth,3)
   card.style.transform='translateX('+offset+'%) perspective(850px) rotateY('+turn+'deg) scale('+scale+')'
   card.style.zIndex=String(100-Math.round(distance*10))
   card.style.opacity=String(Math.max(0,Math.min(1,3.65-distance)))
