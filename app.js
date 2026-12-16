@@ -512,6 +512,59 @@ const filmPreviews=(()=>{
  const entries=new Map()
  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
  let current=null, timer=0
+ // Extend only the outer strips, keeping the horizon aligned with the full frame.
+ // A small canvas reuses the decoded video; no second stream or pixel readback.
+ function paintEdges(item,source){
+  const {cover}=item
+  const w=source?.videoWidth||source?.naturalWidth
+  const h=source?.videoHeight||source?.naturalHeight
+  const W=cover.clientWidth,H=cover.clientHeight
+  if(!w||!h||!W||!H)return
+  const ratio=(w/h)/(W/H)
+  if(Math.abs(ratio-1)<.006){
+   if(item.edges)item.edges.hidden=true
+   return
+  }
+  if(!item.edges){
+   const canvas=item.edges=document.createElement('canvas')
+   canvas.className='filmEdges'
+   canvas.setAttribute('aria-hidden','true')
+   canvas.width=128
+   canvas.height=64
+   cover.prepend(canvas)
+  }
+  const canvas=item.edges,ctx=canvas.getContext('2d')
+  if(!ctx)return
+  const x=canvas.width,y=canvas.height
+  ctx.save()
+  try{
+   if(ratio<1){
+    const gap=(1-ratio)*x/2,strip=Math.max(1,w*.12)
+    ctx.translate(x,0)
+    ctx.scale(-1,1)
+    ctx.drawImage(source,0,0,strip,h,x-gap,0,gap,y)
+    ctx.drawImage(source,w-strip,0,strip,h,0,0,gap,y)
+    ctx.setTransform(1,0,0,1,0,0)
+    ctx.drawImage(source,0,0,w,h,gap,0,x-2*gap,y)
+   }else{
+    const gap=(1-1/ratio)*y/2,strip=Math.max(1,h*.12)
+    ctx.translate(0,y)
+    ctx.scale(1,-1)
+    ctx.drawImage(source,0,0,w,strip,0,y-gap,x,gap)
+    ctx.drawImage(source,0,h-strip,w,strip,0,0,x,gap)
+    ctx.setTransform(1,0,0,1,0,0)
+    ctx.drawImage(source,0,0,w,h,0,gap,x,y-2*gap)
+   }
+   canvas.hidden=false
+  }catch{canvas.hidden=true}
+  finally{ctx.restore()}
+ }
+ function repaint(item){
+  if(current?.item===item&&item.cover.classList.contains('previewing')){
+   paintEdges(item,current.video)
+  }else if(item.poster?.naturalWidth)paintEdges(item,item.poster)
+  else if(item.edges)item.edges.hidden=true
+ }
  function reflect(item){
   const active=current?.item===item
   const audible=active&&!current.video.muted
@@ -534,6 +587,7 @@ const filmPreviews=(()=>{
   if(url)URL.revokeObjectURL(url)
   item.seek.hidden=true
   item.cover.classList.remove('previewing')
+  repaint(item)
   document.documentElement.removeAttribute('data-film-audio')
   reflect(item)
  }
@@ -578,6 +632,7 @@ const filmPreviews=(()=>{
   const seek=item.seek
   function progress(){
    if(current!==session)return
+   if(cover.classList.contains('previewing'))paintEdges(item,video)
    const duration=video.duration
    if(!Number.isFinite(duration)||duration<=0){seek.hidden=true;return}
    seek.max=duration
@@ -601,7 +656,7 @@ const filmPreviews=(()=>{
    stop()
    if(audible)notice('预览不可用，请点开作品播放')
   }
-  cover.prepend(video)
+  cover.append(video)
   try{
    let src
    if(d.video)src=session.url=URL.createObjectURL(d.video)
@@ -654,7 +709,7 @@ const filmPreviews=(()=>{
  const sizes=window.ResizeObserver&&new ResizeObserver(changes=>{
   for(const {target} of changes){
    const item=entries.get(target)
-   if(item)positionSeek(item)
+   if(item){positionSeek(item);repaint(item)}
   }
  })
  function bind(article,cover,d){
@@ -678,6 +733,9 @@ const filmPreviews=(()=>{
    seek.style.setProperty('--played',100*v.currentTime/v.duration+'%')
   }
   const item={d,cover,seek,ratio:0,toggle:bar.firstElementChild,sound:bar.lastElementChild}
+  item.poster=cover.querySelector('img')
+  item.poster?.addEventListener('load',()=>repaint(item))
+  if(item.poster?.complete)repaint(item)
   item.sound.setAttribute('aria-label','预览声音 · '+d.title)
   item.toggle.onclick=()=>{
    item.manual=true
