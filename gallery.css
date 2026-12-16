@@ -106,7 +106,26 @@ html.quiet #exhibit *{transition:none}
 .photo .filmPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#041820;pointer-events:none;opacity:0}
 .photo.previewing .filmPreview{opacity:1}
 .photo.previewing :is(img,.paper,.offlineLabel),.editorial .cinema .photo.previewing:after{display:none}
-.photo.previewing .badge{z-index:1}
+/* Use the image bounds for both the full card and the timeline thumbnail. */
+.filmSeek{
+ --track:linear-gradient(to right,#a4e1df,#e2fff6 var(--played,0%),#e0f4fa55 var(--played,0%),#e0f4fa55);
+ position:absolute;z-index:2;height:32px;min-width:0;margin:0;padding:0;border:0;
+ appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer;touch-action:pan-y
+}
+.filmSeek::-webkit-slider-runnable-track{height:3px;border-radius:8px;background:var(--track);box-shadow:0 1px 5px #001720aa}
+.filmSeek::-moz-range-track{height:3px;border-radius:8px;background:var(--track);box-shadow:0 1px 5px #001720aa}
+.filmSeek::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;margin-top:-3px;border-radius:50%;background:#e7fff9;box-shadow:0 0 7px #93edddaa,0 1px 3px #09232b88}
+.filmSeek::-moz-range-thumb{width:9px;height:9px;border:none;border-radius:50%;background:#e7fff9;box-shadow:0 0 7px #93edddaa,0 1px 3px #09232b88}
+.filmSeek:focus-visible{outline:2px solid #b6eee7;outline-offset:1px;border-radius:10px}
+.photo.previewing:before{content:"";position:absolute;inset:auto 0 0;height:33%;z-index:1;background:linear-gradient(transparent,#021b2566);pointer-events:none}
+.filmNav{display:none}
+#modal.filmView .filmNav{display:flex;position:sticky;top:0;z-index:5;padding:4px 12px;background:#103441f5;border-bottom:1px solid #dcffff24;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#filmBack{min-height:44px;padding:0 10px;gap:7px;font-size:15px;color:#e2f8f5;border-radius:24px}
+#filmBack:is(:hover,:focus-visible){background:#e5ffff17}
+#modal.filmView #close{display:none}
+#modal.filmView{overscroll-behavior:contain;max-height:min(90dvh,calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)))}
+#modal.filmView video.detail{display:block;object-fit:contain}
+
 .previewTools{display:flex;gap:2px;position:absolute;top:12px;left:12px;padding:2px;background:#062431b8;color:white;border:1px solid #ffffff40;border-radius:30px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .previewTools button{width:40px;height:40px;border-radius:50%}
 .previewTools button:is(:hover,:focus-visible),.previewSound[aria-pressed=true]{background:#ffffff30}

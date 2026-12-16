@@ -150,7 +150,8 @@ const modal=$('#modal'),cards=$('#cards'),query=$('#keyword')
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 function notice(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',3300)}
-function show(html){
+function show(html,film=false){
+ modal.classList.toggle("filmView",film)
  const swapping=modal.open
  stopPlayback()
  $('#content').innerHTML=html+'<div class="error" role="alert"></div>'
@@ -161,6 +162,7 @@ function show(html){
 function error(e){let m=e.message||String(e);if(modal.open)$('#content .error').textContent=m;else notice(m)}
 window.onunhandledrejection=e=>error(e.reason)
 $('#close').onclick=()=>modal.close()
+$('#filmBack').onclick=()=>$('#close').click()
 const db=new Promise((ok,no)=>{
  const r=indexedDB.open('shimei-journal',1)
  r.onupgradeneeded=()=>r.result.createObjectStore('entries',{keyPath:'id'})
@@ -216,7 +218,7 @@ function render(){
   cards.innerHTML=categories().map((c,i)=>`<button class="atlas" data-id="category-${esc(c)}"><img src="${esc(data.find(d=>d.cat===c&&d.img)?.img||asset([0,5,4,6,13,1,15,16][i%8]))}" alt=""><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
   all('.atlas').forEach(b=>b.onclick=()=>{go(0,b.querySelector('h3').textContent);$('.heading').scrollIntoView()});reveal();return
  }
- cards.innerHTML=filtered.map((d,i)=>`<article class="${line?"":externalOnly(d)?"cinema external":isFilm(d)?"cinema":"story"}" data-id="${esc(d.id)}"><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${externalOnly(d)?'<span class="badge">作品链接 ↗</span>':isFilm(d)?'<span class="badge">▶ &nbsp;'+(d.duration?clock(d.duration):'视频')+'</span>':''}</div>
+ cards.innerHTML=filtered.map((d,i)=>`<article class="${line?"":externalOnly(d)?"cinema external":isFilm(d)?"cinema":"story"}" data-id="${esc(d.id)}"><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" alt="" src="'+esc(d.img)+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${externalOnly(d)?'<span class="badge">作品链接 ↗</span>':''}</div>
  <div><div class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></div><h3>${esc(d.title)}</h3><p class="snippet">${esc(d.body||d.place)}</p></div></button>
  <button class="heart ${like(d)?'liked':''}" aria-label="${like(d)?'取消收藏':'收藏'}${esc(d.title)}">${icon('heart')}</button></article>`).join('')
  if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===3?'把镜头里的故事，收进你的作品集。':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':tab===3?'添加视频':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit(cat?{cat}:{})}
@@ -256,7 +258,7 @@ function safeLink(s){
 }
 function player(d){
  const src=d.video?localUrl(d.video):directFilm(d)?d.link:''
- if(src)return `<video class="detail" controls playsinline preload="metadata" poster="${esc(d.img)}" src="${esc(src)}"></video>`
+ if(src)return `<video class="detail" controls playsinline webkit-playsinline x5-playsinline preload="metadata" poster="${esc(d.img)}" src="${esc(src)}"></video>`
  return d.img?'<img class="detail" alt="" src="'+esc(d.img)+'">':''
 }
 function mediaActions(d){
@@ -277,7 +279,7 @@ function stopPlayback(){
 }
 function detail(d,source,playNow=false){
  show(`${player(d)}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2><p>${esc(d.body)}</p>
- ${mediaActions(d)}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`)
+ ${mediaActions(d)}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`,isFilm(d))
  window.journalMotion?.openFrom(source)
  const video=$('#content video.detail')
  if($('#stream'))bindCloudPlayer(d,playNow&&!video)
@@ -530,6 +532,7 @@ const filmPreviews=(()=>{
   video.removeAttribute('src')
   video.load()
   if(url)URL.revokeObjectURL(url)
+  item.seek.hidden=true
   item.cover.classList.remove('previewing')
   document.documentElement.removeAttribute('data-film-audio')
   reflect(item)
@@ -572,9 +575,23 @@ const filmPreviews=(()=>{
   video.loop=true
   video.disablePictureInPicture=true
   video.preload='none'
+  const seek=item.seek
+  function progress(){
+   if(current!==session)return
+   const duration=video.duration
+   if(!Number.isFinite(duration)||duration<=0){seek.hidden=true;return}
+   seek.max=duration
+   seek.value=video.currentTime
+   seek.style.setProperty('--played',100*video.currentTime/duration+'%')
+   seek.setAttribute('aria-valuetext',clock(video.currentTime)+' / '+clock(duration))
+   if(cover.classList.contains('previewing'))seek.hidden=false
+  }
+  video.ontimeupdate=video.ondurationchange=video.onseeked=progress
   video.onplaying=()=>{
    if(session!==current)return
    cover.classList.add('previewing')
+   positionSeek(item)
+   progress()
    audioState()
   }
   video.onvolumechange=video.onpause=()=>{if(session===current)audioState()}
@@ -628,16 +645,48 @@ const filmPreviews=(()=>{
   }
   choose()
  },{threshold:[0,.25,.55,.8,1]})
+ function positionSeek({cover,seek}){
+  const gap=cover.offsetWidth<180?8:16
+  seek.style.left=cover.offsetLeft+gap+'px'
+  seek.style.top=cover.offsetTop+cover.offsetHeight-(gap===8?26:33)+'px'
+  seek.style.width=Math.max(0,cover.offsetWidth-2*gap)+'px'
+ }
+ const sizes=window.ResizeObserver&&new ResizeObserver(changes=>{
+  for(const {target} of changes){
+   const item=entries.get(target)
+   if(item)positionSeek(item)
+  }
+ })
  function bind(article,cover,d){
   if(!isFilm(d)||(!d.video&&!directFilm(d)&&!(d.clip&&account)))return
   const bar=document.createElement('div')
   bar.className='previewTools'
   bar.innerHTML='<button type="button" class="previewToggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="start" d="M8 5l11 7-11 7Z"/><path class="pause" d="M7 5h3v14H7zm7 0h3v14h-3z"/></svg></button><button type="button" class="previewSound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>'
-  const item={d,cover,ratio:0,toggle:bar.firstElementChild,sound:bar.lastElementChild}
+  const seek=document.createElement('input')
+  seek.type='range'
+  seek.className='filmSeek'
+  seek.min=0
+  seek.step='any'
+  seek.value=0
+  seek.hidden=true
+  seek.setAttribute('aria-label','预览进度 · '+d.title)
+  seek.oninput=()=>{
+   if(current?.item!==item)return
+   const v=current.video
+   if(!Number.isFinite(v.duration)||v.duration<=0)return
+   v.currentTime=Math.min(Number(seek.value),v.duration)
+   seek.style.setProperty('--played',100*v.currentTime/v.duration+'%')
+  }
+  const item={d,cover,seek,ratio:0,toggle:bar.firstElementChild,sound:bar.lastElementChild}
   item.sound.setAttribute('aria-label','预览声音 · '+d.title)
   item.toggle.onclick=()=>{
    item.manual=true
-   if(current?.item===item&&!current.video.paused){stop();return}
+   if(current?.item===item&&current.ready){
+    if(current.video.paused)play(current)
+    else current.video.pause()
+    audioState()
+    return
+   }
    start(item)
   }
   item.sound.onclick=()=>{
@@ -646,7 +695,8 @@ const filmPreviews=(()=>{
    if(current.ready&&current.video.paused)play(current)
    audioState()
   }
-  article.append(bar)
+  article.append(bar,seek)
+  sizes?.observe(cover)
   reflect(item)
   entries.set(cover,item)
   observer?.observe(cover)
@@ -656,5 +706,5 @@ const filmPreviews=(()=>{
  window.addEventListener('pagehide',stop)
  window.addEventListener('pageshow',choose)
  reduced.addEventListener?.('change',()=>{stop();choose()})
- return {bind,reset(){stop();observer?.disconnect();entries.clear()}}
+ return {bind,reset(){stop();observer?.disconnect();sizes?.disconnect();entries.clear()}}
 })()

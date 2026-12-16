@@ -1,6 +1,6 @@
-const release=72
+const release=73
 const version='shimei-public-v'+release
-const files=['./','style.css?v=70','app.js?v=72','gallery.js?v=70','gallery.css?v=72','motion.js?v=71','sound.js?v=72','cloud.js?v=71','supabase.js','fonts/ink.woff','fonts/read.woff','fonts/leaf.woff','assets/shimei.svg']
+const files=['./','style.css?v=70','app.js?v=73','gallery.js?v=70','gallery.css?v=73','motion.js?v=71','sound.js?v=72','cloud.js?v=73','supabase.js','fonts/ink.woff','fonts/read.woff','fonts/leaf.woff','assets/shimei.svg']
 const photos=new Set(['assets/tide.jpg','assets/fjord-phone.webp','assets/fjord-wide.webp',...[13,1,10,6,5,0,16,15,4].map(n=>'assets/'+n+'.jpg')])
 // Cache just the public photos requested on this device. Never block installation on an image.
 async function photo(request){

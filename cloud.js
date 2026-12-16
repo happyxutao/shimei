@@ -166,6 +166,8 @@ function bindCloudPlayer(d,playNow=false){
    }
    if(!live())return
    const v=player=document.createElement('video')
+   v.setAttribute('webkit-playsinline','')
+   v.setAttribute('x5-playsinline','')
    v.controls=true;v.playsInline=true;v.className='detail';v.preload='auto'
    if(d.img)v.poster=d.img
    const old=$('#content .detail')
