@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN" data-release="81"><head>
+<html lang="zh-CN" data-release="82"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#061f29">
 <link rel="icon" type="image/svg+xml" href="assets/shimei.svg">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://mhnstrsgqibhurehqrnl.supabase.co; media-src 'self' blob: https:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>拾美 · 生活美学手记</title><link rel="preload" as="image" href="assets/fjord-phone.webp" media="(max-width:770px)" fetchpriority="high"><link rel="preload" as="image" href="assets/fjord-wide.webp" media="(width > 770px)" fetchpriority="high"><link rel="preload" as="font" type="font/woff" href="fonts/ink80.woff" crossorigin><link rel="preload" as="font" type="font/woff" href="fonts/read80.woff" crossorigin><link rel="stylesheet" href="style.css?v=81"><link rel="stylesheet" href="gallery.css?v=80"><script defer src="app.js?v=81"></script><script defer src="gallery.js?v=80"></script><script defer src="motion.js?v=71"></script><script defer src="sound.js?v=72"></script><script defer src="cloud.js?v=80"></script></head>
+<title>拾美 · 生活美学手记</title><link rel="preload" as="image" href="assets/fjord-phone.webp" media="(max-width:770px)" fetchpriority="high"><link rel="preload" as="image" href="assets/fjord-wide.webp" media="(width > 770px)" fetchpriority="high"><link rel="preload" as="font" type="font/woff" href="fonts/ink80.woff" crossorigin><link rel="preload" as="font" type="font/woff" href="fonts/read80.woff" crossorigin><link rel="stylesheet" href="style.css?v=82"><link rel="stylesheet" href="gallery.css?v=80"><script defer src="app.js?v=82"></script><script defer src="gallery.js?v=80"></script><script defer src="motion.js?v=71"></script><script defer src="sound.js?v=72"></script><script defer src="cloud.js?v=80"></script></head>
 <body>
 <header><div class="wrap top">
 <button id="brand" aria-label="拾美首页"><svg viewBox="0 0 44 40" width="40" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="29" cy="9" r="4" stroke="none"/><path d="M2 24 15 8l11 13m-6-7 4-5m0 15 9-9 9 9"/><path class="ripple" d="M3 29q7-4 17 0t20-1M10 34q5-2 12 0t11 0"/></svg>拾美</button>
@@ -32,7 +32,8 @@
 <path class="pause" d="M17 15v10m6-10v10" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
 <path class="play" d="m16 13 11 7-11 7z" fill="currentColor"/>
 </svg></button><span id="counter"></span></div>
-<div id="coverIndex"><span></span><div class="sceneLinks" role="group" aria-label="选择封面"></div></div><form id="quick"><div id="mistLines" role="status" aria-live="polite"></div><i data-icon="pen"></i><input maxlength="500" placeholder="此刻，什么打动了你？" aria-label="快速记录"><button type="button" id="pic" aria-label="添加照片" data-icon="camera"></button><button type="button" id="movieStart" aria-label="添加视频" data-icon="movie"></button><button type="button" hidden id="mistSend" aria-label="浮现短句，仅自己可见，不保存" title="浮现短句 · 不保存"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button><button type="submit" title="继续写手记" aria-label="继续写手记" data-icon="arrow"></button></form>
+<div id="coverIndex"><span></span><div class="sceneLinks" role="group" aria-label="选择封面"></div></div><div id="mistLines" aria-label="留言轮播" role="list" aria-live="off"></div>
+<form id="quick" autocomplete="off"><i data-icon="pen"></i><input maxlength="22" placeholder="留一句话，随风飘过…" aria-label="留言，最多22字，仅本标签页可见"><button type="submit" aria-label="发送留言" title="发送留言" data-icon="arrow"></button></form>
 </div></section>
 <div class="wrap archive">
 <div class="heading"><h2 id="title"></h2><span id="count"></span><button id="cloudHint">本机保存</button><div id="views"><button aria-label="画廊视图" data-icon="grid"></button><button aria-label="时间线" data-icon="list"></button></div></div>

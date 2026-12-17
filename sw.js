@@ -1,7 +1,7 @@
-const release=81
+const release=82
 const version='shimei-public-v'+release
 const artCache='shimei-art-v80'
-const files=['style.css?v=81','app.js?v=81','gallery.js?v=80','gallery.css?v=80','motion.js?v=71','sound.js?v=72','cloud.js?v=80','fonts/ink80.woff','fonts/read80.woff','fonts/leaf.woff','assets/shimei.svg']
+const files=['style.css?v=82','app.js?v=82','gallery.js?v=80','gallery.css?v=80','motion.js?v=71','sound.js?v=72','cloud.js?v=80','fonts/ink80.woff','fonts/read80.woff','fonts/leaf.woff','assets/shimei.svg']
 const artwork=new Set([
  'assets/fjord-phone.webp','assets/fjord-wide.webp','assets/tide.jpg','assets/tide-phone.webp',
  ...[0,4,5,6,15,16].map(i=>'assets/v80/memory'+i+'.webp'),

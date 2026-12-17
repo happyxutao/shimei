@@ -116,7 +116,6 @@ const sceneLinks=scenes.map((sceneInfo,index)=>{
 })
 function scene(n){
  const direction=Math.sign(n-slide)
- $('#mistLines').replaceChildren()
  window.journalMotion?.beforeScene()
  slide=(n+scenes.length)%scenes.length
  const [,t,v]=scenes[slide]
@@ -154,39 +153,80 @@ function pickMemory(data){
  $('#wander').onclick=()=>detail(collection[Math.floor(Math.random()*collection.length)])
 }
 const quickText=$('#quick input')
-function quickEntry(kind){
- if(blocked())return
- edit({body:quickText.value.trim(),cat:cat||undefined})
- if(kind==='movie')$('#filmMode').click()
- if(kind==='pic')$('#photo').click()
-}
-$('#quick').onsubmit=e=>{e.preventDefault();quickEntry()}
-// Short, local-only messages. Journal submission stays independent.
-const mistSend=$('#mistSend'), mistLines=$('#mistLines')
-function updateMistControl(){
- const n=Array.from(quickText.value.trim()).length
- mistSend.hidden=!n||n>22
-}
-quickText.addEventListener('input',updateMistControl)
-quickText.addEventListener('focus',updateMistControl)
-mistSend.onclick=()=>{
- const words=quickText.value.trim()
- if(!words||Array.from(words).length>22)return
- const row=document.createElement('span')
- row.textContent=words
- mistLines.prepend(row)
- if(mistLines.childElementCount>2)mistLines.lastElementChild.remove()
- if(mistLines.offsetHeight>56&&row.nextElementSibling)row.nextElementSibling.remove()
- row.classList.toggle("longMist",mistLines.offsetHeight>55)
- const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches
- const frame=(opacity,y,blur)=>({opacity,transform:'translateY('+(quiet?0:y)+'px)',filter:'blur('+(quiet?0:blur)+'px)'})
- const fade=row.animate([frame(0,8,4),{...frame(1,0,0),offset:.15},{...frame(1,0,0),offset:.65},frame(0,-19,11)],{duration:5300,easing:'linear',fill:'both'})
- fade.onfinish=()=>row.remove()
- quickText.value=''
- quickText.dispatchEvent(new Event('input',{bubbles:true}))
-}
-$('#pic').onclick=()=>quickEntry('pic')
-$('#movieStart').onclick=()=>quickEntry('movie')
+;(()=>{
+ const box=$('#mistLines'), key='shimei-mist-session-v1'
+ let queue=[],next=0,clock,composing=false
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(key)||'[]')
+  if(Array.isArray(saved))queue=saved.filter(x=>typeof x==='string'&&x.trim()&&x.length<=22)
+ }catch{}
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ function display(end){
+  const n=queue.length, count=Math.min(3,n)
+  if(!n)return
+  const previous=new Map(Array.from(box.children,node=>[node.dataset.index,node]))
+  const before=new Map(Array.from(box.children,node=>[node,node.getBoundingClientRect().top]))
+  const rows=[]
+  for(let i=count-1;i>=0;i--){
+   const index=String((end-i+n)%n)
+   let node=previous.get(index)
+   if(!node){
+    node=document.createElement('span')
+    node.setAttribute('role','listitem')
+    node.dataset.index=index
+    node.textContent=queue[index]
+   }
+   rows.push(node)
+  }
+  box.replaceChildren(...rows)
+  if(box.clientWidth){
+   const height=rows.reduce((sum,node)=>sum+node.offsetHeight,0)+6*(rows.length-1)+9
+   if(height>parseFloat(box.style.minHeight||0))box.style.minHeight=height+'px'
+  }
+  rows.forEach(node=>{
+   node.getAnimations().forEach(m=>m.cancel())
+   if(reduced.matches)return
+   const y=before.has(node)?before.get(node)-node.getBoundingClientRect().top:12
+   node.animate([{transform:'translateY('+y+'px)',opacity:before.has(node)?0.84:0,filter:before.has(node)?'none':'blur(5px)'},{transform:'none',opacity:1,filter:'none'}],{duration:720,easing:'ease-out'})
+  })
+  next=(end+1)%n
+ }
+ function play(){
+  clearTimeout(clock)
+  if(!queue.length||document.hidden)return
+  clock=setTimeout(()=>{
+   if(box.children.length&&!reduced.matches){
+    const outgoing=queue.length>3?[box.firstElementChild]:Array.from(box.children)
+    outgoing.forEach(node=>node.animate([{opacity:1},{opacity:0,filter:'blur(7px)',transform:'translateY(-9px)'}],{duration:850,fill:'forwards'}))
+   }
+   clock=setTimeout(()=>{
+    if(queue.length<=3){box.replaceChildren();display(queue.length-1)}
+    else display(next)
+    play()
+   },reduced.matches?0:850)
+  },4200)
+ }
+ quickText.addEventListener('compositionstart',()=>composing=true)
+ quickText.addEventListener('compositionend',()=>composing=false)
+ $('#quick').onsubmit=e=>{
+  e.preventDefault()
+  const line=quickText.value.trim()
+  if(composing||!line||line.length>22)return
+  queue.push(line)
+  try{sessionStorage.setItem(key,JSON.stringify(queue))}catch{}
+  quickText.value=''
+  quickText.dispatchEvent(new Event('input',{bubbles:true}))
+  display(queue.length-1)
+  play()
+ }
+ window.addEventListener('resize',()=>{box.style.minHeight=''})
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&queue.length)display((next+queue.length-1)%queue.length)
+  play()
+ })
+ display(queue.length-1)
+ play()
+})()
 const demo=[
  [6,3,'海边的第一束光','清晨六点，海水漫过脚背。太阳把每一道细小的浪都镶上了金边。','海边'],
  [5,1,'碰杯之前','好久没见的人坐在了一起。咖啡还没凉，话题已经从春天聊到了冬天。','街角咖啡馆'],
@@ -430,7 +470,7 @@ function edit(d={}){
   if(on&&!clip&&!url)return error(Error('请选择视频或填写作品链接'))
   if(!on&&isFilm(d)&&!confirm('改为图文手记会移除视频和链接，确定继续？'))return
   save.disabled=true
-  try{await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);if(!d.id&&d.body===quickText.value.trim()){quickText.value='';updateMistControl()}modal.close();go(on?3:0);notice(account?'已保存，等待同步':'已保存到此浏览器')}finally{save.disabled=false}
+  try{await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);modal.close();go(on?3:0);notice(account?'已保存，等待同步':'已保存到此浏览器')}finally{save.disabled=false}
  }
 }
 function validate(d){
