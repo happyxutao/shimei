@@ -116,6 +116,7 @@ const sceneLinks=scenes.map((sceneInfo,index)=>{
 })
 function scene(n){
  const direction=Math.sign(n-slide)
+ $('#mistLines').replaceChildren()
  window.journalMotion?.beforeScene()
  slide=(n+scenes.length)%scenes.length
  const [,t,v]=scenes[slide]
@@ -160,6 +161,30 @@ function quickEntry(kind){
  if(kind==='pic')$('#photo').click()
 }
 $('#quick').onsubmit=e=>{e.preventDefault();quickEntry()}
+// Short, local-only messages. Journal submission stays independent.
+const mistSend=$('#mistSend'), mistLines=$('#mistLines')
+function updateMistControl(){
+ const n=Array.from(quickText.value.trim()).length
+ mistSend.hidden=!n||n>22
+}
+quickText.addEventListener('input',updateMistControl)
+quickText.addEventListener('focus',updateMistControl)
+mistSend.onclick=()=>{
+ const words=quickText.value.trim()
+ if(!words||Array.from(words).length>22)return
+ const row=document.createElement('span')
+ row.textContent=words
+ mistLines.prepend(row)
+ if(mistLines.childElementCount>2)mistLines.lastElementChild.remove()
+ if(mistLines.offsetHeight>56&&row.nextElementSibling)row.nextElementSibling.remove()
+ row.classList.toggle("longMist",mistLines.offsetHeight>55)
+ const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const frame=(opacity,y,blur)=>({opacity,transform:'translateY('+(quiet?0:y)+'px)',filter:'blur('+(quiet?0:blur)+'px)'})
+ const fade=row.animate([frame(0,8,4),{...frame(1,0,0),offset:.15},{...frame(1,0,0),offset:.65},frame(0,-19,11)],{duration:5300,easing:'linear',fill:'both'})
+ fade.onfinish=()=>row.remove()
+ quickText.value=''
+ quickText.dispatchEvent(new Event('input',{bubbles:true}))
+}
 $('#pic').onclick=()=>quickEntry('pic')
 $('#movieStart').onclick=()=>quickEntry('movie')
 const demo=[
@@ -405,7 +430,7 @@ function edit(d={}){
   if(on&&!clip&&!url)return error(Error('请选择视频或填写作品链接'))
   if(!on&&isFilm(d)&&!confirm('改为图文手记会移除视频和链接，确定继续？'))return
   save.disabled=true
-  try{await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);if(!d.id&&d.body===quickText.value.trim())quickText.value='';modal.close();go(on?3:0);notice(account?'已保存，等待同步':'已保存到此浏览器')}finally{save.disabled=false}
+  try{await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);if(!d.id&&d.body===quickText.value.trim()){quickText.value='';updateMistControl()}modal.close();go(on?3:0);notice(account?'已保存，等待同步':'已保存到此浏览器')}finally{save.disabled=false}
  }
 }
 function validate(d){

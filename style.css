@@ -390,3 +390,27 @@ nav .active:after{background:var(--seafoam);height:1px;bottom:3px;width:54%}
  #create{font-size:13px;gap:4px;padding:8px}
  #quick button[type=submit]{margin-left:1px}
 }
+
+/* Mist is painted behind the text and never intercepts cover gestures. */
+#mistSend[hidden]{display:none!important}
+#quick:has(#mistSend:not([hidden]))>i{display:none}
+#mistLines{position:absolute;bottom:calc(100% + 20px);left:0;width:100%;display:flex;flex-direction:column-reverse;align-items:center;gap:12px;pointer-events:none;z-index:3}
+#mistLines span{isolation:isolate;position:relative;max-width:94%;text-align:center;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;font:17px/1.62 'Songti SC',SimSun,serif;letter-spacing:.09em;color:#f7f8f2ed;text-shadow:0 1px 4px #000a,0 0 10px #0006;transition:opacity .6s}
+#mistLines span:before,#mistLines span:after{content:"";position:absolute;z-index:-1;inset:-23px -36px;filter:blur(5px);background:radial-gradient(ellipse at 50% 51%,#05090c38,transparent 71%),radial-gradient(ellipse 38% 31% at 33% 48%,#0407091c,transparent)}
+#mistLines span:after{background:radial-gradient(ellipse 42% 36% at 63% 55%,#04080a25,transparent);animation:mistDrift 5.3s ease-in-out both}
+#mistLines span+span{color:#f7f8f2bc;font-size:15px}
+@keyframes mistDrift{from{transform:translate(-6px,3px)}to{transform:translate(9px,-5px) scale(1.12,1.2)}}
+@media(max-width:770px){
+ #quick{position:relative;inset:auto}
+ #mistLines{bottom:calc(100% + 19px);width:calc(100% - 148px)}
+ #mistLines span{font-size:16px}
+ #quick:has(#mistSend:not([hidden])){gap:0;padding-left:8px}
+ #quick:has(#mistSend:not([hidden])) button{width:34px;margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){#mistLines span:after{animation:none}}
+
+@media(max-width:770px){
+ #mistLines:has(.longMist){width:100%;bottom:calc(100% + 78px)}
+ .stage:has(.longMist) #verse{opacity:0;pointer-events:none}
+ #verse{transition:opacity .45s}
+}
