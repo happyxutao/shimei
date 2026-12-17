@@ -422,3 +422,17 @@ nav .active:after{background:var(--seafoam);height:1px;bottom:3px;width:54%}
 #mistHistoryList li div{min-width:0;overflow-wrap:anywhere}
 #mistHistoryList time{display:block;font:12px/1.7 system-ui;opacity:.64;margin-top:5px}
 #mistHistoryList button{flex:none;padding:10px;font-size:14px;color:#f1cebc}
+/* Phone cover: swipe the scenery. The quiet indicator retains pause/resume. */
+@media(max-width:770px){
+ #hero .stage{touch-action:pan-y pinch-zoom}
+ .stage .slides{position:relative;inset:auto;justify-self:center;width:96px;height:16px;padding:0}
+ .slides #prev,.slides #next,.slides #counter,#motionToggle svg{display:none}
+ .slides:before,.slides:after{content:"";position:absolute;left:9px;height:3px;width:22px;border-radius:3px;pointer-events:none}
+ .slides:before{background:#ffffff50;box-shadow:28px 0 #ffffff50,56px 0 #ffffff50}
+ .slides:after{background:#fff;transform:translateX(0)}
+ #hero[data-scene="1"] .slides:after{transform:translateX(28px)}
+ #hero[data-scene="2"] .slides:after{transform:translateX(56px)}
+ html:not(.quiet) .slides:after{transition:transform .32s ease}
+ .slides #motionToggle{position:absolute;inset:-14px 0;width:100%;height:44px;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+ .slides:has([data-paused="true"])::after{background:#f7d49f}
+}

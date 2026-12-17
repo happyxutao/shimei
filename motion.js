@@ -263,7 +263,7 @@
   let touch
   hero.addEventListener('touchstart',e=>{
     touch=null
-    if(e.touches.length!==1||e.target.closest('button,form'))return
+    if(e.touches.length!==1||e.target.closest('button:not(#motionToggle),form'))return
     const p=e.touches[0]
     touch={x:p.clientX,y:p.clientY}
   },{passive:true})
@@ -271,7 +271,7 @@
     if(!touch||e.touches.length)return
     const dx=e.changedTouches[0].clientX-touch.x,dy=e.changedTouches[0].clientY-touch.y
     touch=null
-    if(Math.abs(dx)>55 && Math.abs(dx)>1.7*Math.abs(dy))scene(slide+(dx<0?1:-1))
+    if(Math.abs(dx)>44 && Math.abs(dx)>1.7*Math.abs(dy))scene(slide+(dx<0?1:-1))
   },{passive:true})
   hero.addEventListener('touchcancel',()=>{touch=null},{passive:true})
 
