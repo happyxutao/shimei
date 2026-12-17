@@ -165,7 +165,10 @@ const quickText=$('#quick input')
   const n=queue.length, count=Math.min(3,n)
   if(!n)return
   const previous=new Map(Array.from(box.children,node=>[node.dataset.index,node]))
-  const before=new Map(Array.from(box.children,node=>[node,node.getBoundingClientRect().top]))
+  const before=new Map(Array.from(box.children,node=>{
+   const s=getComputedStyle(node)
+   return [node,{top:node.getBoundingClientRect().top,opacity:s.opacity,filter:s.filter,scale:s.scale}]
+  }))
   const rows=[]
   for(let i=count-1;i>=0;i--){
    const index=String((end-i+n)%n)
@@ -186,8 +189,11 @@ const quickText=$('#quick input')
   rows.forEach(node=>{
    node.getAnimations().forEach(m=>m.cancel())
    if(reduced.matches)return
-   const y=before.has(node)?before.get(node)-node.getBoundingClientRect().top:12
-   node.animate([{transform:'translateY('+y+'px)',opacity:before.has(node)?0.84:0,filter:before.has(node)?'none':'blur(5px)'},{transform:'none',opacity:1,filter:'none'}],{duration:720,easing:'ease-out'})
+   const prev=before.get(node)
+   const fresh=!prev||(+prev.opacity<.05&&node===rows.at(-1))
+   const y=fresh?10:prev.top-node.getBoundingClientRect().top
+   const start=fresh?{opacity:0,filter:'blur(4px)',scale:'.96'}:{opacity:prev.opacity,filter:prev.filter,scale:prev.scale}
+   node.animate([{...start,transform:'translateY('+y+'px)'},{}],{duration:720,easing:'ease-out'})
   })
   next=(end+1)%n
  }
@@ -196,12 +202,10 @@ const quickText=$('#quick input')
   if(!queue.length||document.hidden)return
   clock=setTimeout(()=>{
    if(box.children.length&&!reduced.matches){
-    const outgoing=queue.length>3?[box.firstElementChild]:Array.from(box.children)
-    outgoing.forEach(node=>node.animate([{opacity:1},{opacity:0,filter:'blur(7px)',transform:'translateY(-9px)'}],{duration:850,fill:'forwards'}))
+    box.firstElementChild.animate([{}, {opacity:0,filter:'blur(6px)',transform:'translateY(-8px)'}],{duration:850,fill:'forwards'})
    }
    clock=setTimeout(()=>{
-    if(queue.length<=3){box.replaceChildren();display(queue.length-1)}
-    else display(next)
+    display(next)
     play()
    },reduced.matches?0:850)
   },4200)
