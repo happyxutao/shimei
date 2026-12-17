@@ -233,6 +233,15 @@ async function upload(user,d){
  }
  return d.clip
 }
+function cloudEntry(raw,uid){
+ if(raw?.kind!=='mist')return validate(raw)
+ const {id,rev}=validate({id:raw.id,rev:raw.rev,deleted:true})
+ if(raw.owner!==uid)throw Error('留言账号不匹配')
+ const row={id,rev,kind:'mist',owner:uid}
+ if(raw.deleted===true)return {...row,deleted:true}
+ if(typeof raw.body!=='string'||!raw.body.trim()||raw.body.length>22)throw Error('留言内容无效')
+ return {...row,body:raw.body}
+}
 async function exchange(){
  if(syncing||!account||!navigator.onLine)return
  const user=account, uid=user.id
@@ -242,22 +251,22 @@ async function exchange(){
   await refresh()
   const remote=new Map()
   for(let start=0;;start+=500){
-   const batch=unwrap(await cloud.from('journal').select('id,rev,media').order('id').range(start,start+499))
+   const batch=unwrap(await cloud.from('journal').select('id,rev,media').eq('owner',uid).order('id').range(start,start+499))
    for(const row of batch)remote.set(row.id,row)
    if(batch.length<500)break
   }
-  const local=new Map(items.map(d=>[d.id,d]))
+  const local=new Map([...items,...mist.syncRows()].map(d=>[d.id,d]))
   let skipped=0,problems=0
   for(const id of new Set([...local.keys(),...remote.keys()])){
    if(!active())return
    let d=local.get(id),r=remote.get(id)
    if(r&&(!d||r.rev>d.rev)){
-    const row=unwrap(await cloud.from('journal').select('entry,media,rev').eq('id',id).single())
-    const incoming=validate(row.entry)
+    const row=unwrap(await cloud.from('journal').select('entry,media,rev').eq('owner',uid).eq('id',id).single())
+    const incoming=cloudEntry(row.entry,uid)
     if(incoming.id!==id||incoming.rev!==row.rev)throw Error('invalid row')
     if(!active())return
     if(d?.video&&incoming.clip===d.clip)incoming.video=d.video
-    const current=items.find(i=>i.id===id)
+    const current=(incoming.kind==='mist'?mist.syncRows():items).find(i=>i.id===id)
     if(current?.rev!==d?.rev){changed=true;continue}
     const saved=await acceptRemote(incoming,d)
     if(!saved){changed=true;continue}
@@ -273,7 +282,7 @@ async function exchange(){
    if(!r||d.rev>r.rev||media!==r.media){
     const {video,...entry}=d
     const data={owner:uid,id,entry,rev:d.rev,media}
-    const result=r?await cloud.from('journal').update(data).eq('id',id).eq('rev',r.rev).select('id'):await cloud.from('journal').insert(data).select('id')
+    const result=r?await cloud.from('journal').update(data).eq('owner',uid).eq('id',id).eq('rev',r.rev).select('id'):await cloud.from('journal').insert(data).select('id')
     if(result.error?.code==='23505'){changed=true;continue}
     if(!unwrap(result).length){changed=true;continue}
     if(r?.media&&r.media!==media){
@@ -290,7 +299,7 @@ async function exchange(){
    report(notes.length?'手记已同步 · '+notes.join(' · '):'已同步 · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}),notes.length?'warn':'ok')
   }
  }catch(e){
-  if(active())report(e.code==='42501'?'没有访问权限，请核对账号':'未完成同步 · 已保留本机手记，将自动重试','warn')
+  if(active())report(e.code==='42501'?'没有访问权限，请核对账号':'未完成同步 · 已保留本机数据，将自动重试','warn')
  }finally{syncing=false;if(changed&&account)plan()}
 }
 // Compare inside the same transaction, so a late download cannot overwrite a new edit.
@@ -337,13 +346,14 @@ function onSession(event,session){
  const old=account
  account=session?.user||null
  if(old?.id!==account?.id){
+  mist.reset()
   bufferedFilm=null
   if(old && cleanupPlayer){stopPlayback();modal.close()}
  }
  if(account){
   localStorage.shimeiOwner=account.id
   if(!old&&$('#login'))modal.close()
-  if(!old){render();report('正在连接…','working');plan(0)}
+  if(old?.id!==account.id){render();report('正在连接…','working');refresh().then(()=>plan(0)).catch(error)}
  }else if(locked()){
   if(modal.open)modal.close()
   clearTimeout(scheduleId);knownClips.clear();report('请重新登录','warn');render()

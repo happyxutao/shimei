@@ -153,13 +153,69 @@ function pickMemory(data){
  $('#wander').onclick=()=>detail(collection[Math.floor(Math.random()*collection.length)])
 }
 const quickText=$('#quick input')
-;(()=>{
+const mist=(()=>{
  const box=$('#mistLines'), key='shimei-mist-session-v1'
  let queue=[],next=0,clock,composing=false
- try{
-  const saved=JSON.parse(sessionStorage.getItem(key)||'[]')
-  if(Array.isArray(saved))queue=saved.filter(x=>typeof x==='string'&&x.trim()&&x.length<=22)
- }catch{}
+ let records=[],saving=false,migrating=false,serial=0
+ const scope=()=>account?.id||''
+ const validText=x=>typeof x==='string'&&x.trim()&&x.length<=22
+ function create(body,rev){
+  return {kind:'mist',id:crypto.randomUUID(),owner:scope(),body,rev}
+ }
+ function syncRows(){return locked()?[]:records.filter(d=>d.owner===scope())}
+ function paintHistory(){
+  const list=$('#mistHistoryList')
+  if(!list)return
+  list.replaceChildren()
+  if(!queue.length){list.textContent='还没有留言。';return}
+  for(const d of queue.slice().reverse()){
+   const row=document.createElement('li'),copy=document.createElement('div'),when=document.createElement('time'),del=document.createElement('button')
+   copy.textContent=d.body
+   when.textContent=new Date(d.rev).toLocaleString('zh-CN',{hour12:false})
+   copy.append(when)
+   del.type='button';del.textContent='删除';del.ariaLabel='删除这条留言'
+   del.onclick=async()=>{
+    if(locked()||d.owner!==scope()||!confirm('删除这条留言？同步后，其他设备也会移除。'))return
+    del.disabled=true
+    try{await write([{kind:'mist',id:d.id,owner:d.owner,rev:Math.max(Date.now(),d.rev+1),deleted:true}])}
+    catch(e){del.disabled=false;error(e)}
+   }
+   row.append(copy,del);list.append(row)
+  }
+ }
+ $('#mistHistory').onclick=()=>{
+  if(blocked())return
+  show('<div class="pad"><h2>留言历史</h2><p class="hint">'+(account?'保存在本机，联网后自动同步到当前账号。':'保存在此浏览器，登录后会同步到你的账号。')+'</p><ol id="mistHistoryList"></ol></div>')
+  paintHistory()
+ }
+ function set(rows){
+  records=rows
+  const fresh=syncRows().filter(d=>!d.deleted&&validText(d.body)).sort((a,b)=>a.rev-b.rev||a.id.localeCompare(b.id))
+  if(fresh.length===queue.length&&fresh.every((d,i)=>d.id===queue[i].id&&d.rev===queue[i].rev))return
+  queue=fresh
+  if(!queue.length){box.replaceChildren();box.style.minHeight=''}
+  else display(queue.length-1)
+  play();paintHistory()
+ }
+ function reset(){
+  quickText.value=''
+  if($('#mistHistoryList')&&modal.open)modal.close()
+  set([])
+ }
+ async function migrate(){
+  if(migrating||locked())return
+  migrating=true
+  try{
+   let saved
+   try{saved=JSON.parse(sessionStorage.getItem(key)||'[]')}catch{return}
+   if(!Array.isArray(saved))return
+   const lines=saved.filter(validText)
+   if(!lines.length)return
+   const t=Date.now()-lines.length
+   await write(lines.map((line,i)=>create(line,t+i)))
+   sessionStorage.removeItem(key)
+  }finally{migrating=false}
+ }
  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
  function display(end){
   const n=queue.length, count=Math.min(3,n)
@@ -171,13 +227,13 @@ const quickText=$('#quick input')
   }))
   const rows=[]
   for(let i=count-1;i>=0;i--){
-   const index=String((end-i+n)%n)
+   const record=queue[(end-i+n)%n],index=record.id
    let node=previous.get(index)
    if(!node){
     node=document.createElement('span')
     node.setAttribute('role','listitem')
     node.dataset.index=index
-    node.textContent=queue[index]
+    node.textContent=record.body
    }
    rows.push(node)
   }
@@ -212,24 +268,26 @@ const quickText=$('#quick input')
  }
  quickText.addEventListener('compositionstart',()=>composing=true)
  quickText.addEventListener('compositionend',()=>composing=false)
- $('#quick').onsubmit=e=>{
+ $('#quick').onsubmit=async e=>{
   e.preventDefault()
   const line=quickText.value.trim()
   if(composing||!line||line.length>22)return
-  queue.push(line)
-  try{sessionStorage.setItem(key,JSON.stringify(queue))}catch{}
-  quickText.value=''
-  quickText.dispatchEvent(new Event('input',{bubbles:true}))
-  display(queue.length-1)
-  play()
+  if(saving||blocked())return
+  saving=true
+  const draft=quickText.value
+  try{
+   serial=Math.max(Date.now(),serial+1)
+   await write([create(line,serial)])
+   if(quickText.value===draft)quickText.value=''
+   quickText.dispatchEvent(new Event('input',{bubbles:true}))
+  }catch(e){error(e)}finally{saving=false}
  }
  window.addEventListener('resize',()=>{box.style.minHeight=''})
  document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&queue.length)display((next+queue.length-1)%queue.length)
   play()
  })
- display(queue.length-1)
- play()
+ return {set,syncRows,reset,migrate}
 })()
 const demo=[
  [6,3,'海边的第一束光','清晨六点，海水漫过脚背。太阳把每一道细小的浪都镶上了金边。','海边'],
@@ -275,9 +333,23 @@ async function write(rows){
 }
 async function refresh(){
  const base=await db
- const r=base.transaction('entries').objectStore('entries').getAll()
- items=await new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
+ const uid=account?.id||''
+ // Adopt only unowned local messages, in the same transaction as the read.
+ const rows=await new Promise((ok,no)=>{
+  const tx=base.transaction('entries',uid?'readwrite':'readonly')
+  const store=tx.objectStore('entries'),r=store.getAll()
+  r.onsuccess=()=>{
+   if(uid&&account?.id===uid)for(const row of r.result){
+    if(row.kind==='mist'&&!row.owner){row.owner=uid;store.put(row)}
+   }
+  }
+  tx.oncomplete=()=>ok(r.result);tx.onabort=()=>no(tx.error)
+ })
+ if(uid!==(account?.id||''))return
+ items=rows.filter(d=>d.kind!=='mist')
+ mist.set(rows.filter(d=>d.kind==='mist'))
  render()
+ await mist.migrate()
 }
 const like=d=>d.demo?localStorage[d.id]==='1':d.liked
 const categories=()=>[...new Set([...names,...items.filter(d=>!d.deleted).map(d=>d.cat)])]

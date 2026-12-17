@@ -414,3 +414,11 @@ nav .active:after{background:var(--seafoam);height:1px;bottom:3px;width:54%}
  #quick input::placeholder{font-size:14px}
 }
 @media(prefers-reduced-motion:reduce){#mistLines span:after{animation:none}}
+
+#quick #mistHistory{color:#e4f4f0cc;background:transparent}
+#quick #mistHistory:hover{color:white;background:#ffffff17}
+#mistHistoryList{list-style:none;margin:22px 0 0;padding:0}
+#mistHistoryList li{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e5ffff26;padding:15px 0;line-height:1.6}
+#mistHistoryList li div{min-width:0;overflow-wrap:anywhere}
+#mistHistoryList time{display:block;font:12px/1.7 system-ui;opacity:.64;margin-top:5px}
+#mistHistoryList button{flex:none;padding:10px;font-size:14px;color:#f1cebc}
