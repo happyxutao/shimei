@@ -85,6 +85,7 @@ async function playRequested(video,say,failed){
   }catch(error){
    if(error.name==='AbortError'||!video.isConnected)return
    video.muted=false
+   video.closest('.filmFrame')?.classList.remove('showStill')
    say('点上方视频继续播放')
   }
  }
@@ -171,8 +172,9 @@ function bindCloudPlayer(d,playNow=false){
    v.setAttribute('x5-playsinline','')
    v.controls=true;v.playsInline=true;v.className='detail';v.preload='auto'
    if(d.img)v.poster=d.img
-   const old=$('#content .detail')
+   const old=$('#content .filmFrame')||$('#content .detail')
    if(old)old.replaceWith(v);else $('#content').prepend(v)
+   detailCover(v,d.img,true)
    const on=(event,fn)=>v.addEventListener(event,()=>{if(live())fn()},{signal})
    stream.hidden=true
    whole.hidden=!!blob

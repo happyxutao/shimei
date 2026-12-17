@@ -436,6 +436,42 @@ function safeLink(s){
  try{const u=new URL(s);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href}catch{}
  throw Error('请填写以 https:// 开头的作品链接')
 }
+// Keep a real still above native loading UI until a frame reaches the compositor.
+function watchFrames(video,cover,reveal){
+ let ticket=0
+ function hide(){ticket++;cover()}
+ function ready(){
+  const id=++ticket
+  function showFrame(){
+   if(id===ticket&&video.isConnected&&video.readyState>=2&&!video.seeking)reveal()
+  }
+  if(video.requestVideoFrameCallback)video.requestVideoFrameCallback(showFrame)
+  else requestAnimationFrame(showFrame)
+  // Short or low frame rate clips can already have presented their only frame.
+  setTimeout(()=>{if(video.readyState>=3)showFrame()},350)
+ }
+ for(const event of ['waiting','emptied','error'])video.addEventListener(event,hide)
+ video.addEventListener('playing',ready)
+ video.addEventListener('seeked',()=>{if(video.readyState>=2)ready()})
+}
+function detailCover(video,img,pending){
+ if(!img)return
+ const frame=document.createElement('div')
+ frame.className='filmFrame'
+ const poster=new Image()
+ poster.alt=''
+ poster.src=img
+ video.replaceWith(frame)
+ frame.append(video,poster)
+ const hide=()=>frame.classList.add('showStill')
+ const reveal=()=>frame.classList.remove('showStill')
+ poster.onerror=()=>{reveal();poster.remove()}
+ if(pending)hide()
+ video.addEventListener('play',hide)
+ video.addEventListener('pause',reveal)
+ video.addEventListener('error',hide)
+ watchFrames(video,hide,reveal)
+}
 function player(d){
  const src=d.video?localUrl(d.video):directFilm(d)?d.link:''
  if(src)return `<video class="detail" controls playsinline webkit-playsinline x5-playsinline preload="metadata" poster="${esc(d.img)}" src="${esc(src)}"></video>`
@@ -462,6 +498,7 @@ function detail(d,source,playNow=false){
  ${mediaActions(d)}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`,isFilm(d))
  window.journalMotion?.openFrom(source)
  const video=$('#content video.detail')
+ if(video)detailCover(video,d.img,playNow)
  if($('#stream'))bindCloudPlayer(d,playNow&&!video)
  if(playNow&&video)playRequested(video,text=>{
   if(!video.isConnected||!modal.open)return
@@ -842,15 +879,23 @@ const filmPreviews=(()=>{
    seek.setAttribute('aria-valuetext',clock(video.currentTime)+' / '+clock(duration))
    if(cover.classList.contains('previewing'))seek.hidden=false
   }
+  if(d.img)video.poster=d.img
+  watchFrames(video,()=>{
+   if(session!==current)return
+   cover.classList.remove('previewing')
+   repaint(item)
+  },()=>{
+   if(session!==current)return
+   cover.classList.add('previewing')
+   positionSeek(item)
+   progress()
+  })
   video.ontimeupdate=video.ondurationchange=video.onseeked=progress
   video.onplaying=()=>{
    if(session!==current)return
    clearTimeout(session.deadline)
    session.denied=false
    item.retried=false
-   cover.classList.add('previewing')
-   positionSeek(item)
-   progress()
    audioState()
   }
   video.onvolumechange=video.onpause=()=>{if(session===current)audioState()}

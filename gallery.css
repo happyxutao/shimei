@@ -258,3 +258,11 @@ footer .signature{display:inline-flex;align-items:center;gap:10px;color:#d9ede6}
 #filters .tile6{background-position:0% 100%}
 #filters .tile7{background-position:50% 100%}
 #filters .tile8{background-position:100% 100%}
+
+/* Switch back to the cover immediately on rebuffer. Fade only into a decoded frame. */
+html:not(.quiet) .photo:not(.previewing) .filmPreview{transition:none}
+.filmFrame{position:relative;background:#05191f}
+.filmFrame>img{display:none}
+.filmFrame.showStill>img{display:block;width:100%;max-height:52dvh;object-fit:contain;pointer-events:none}
+.filmFrame.showStill video{position:absolute;inset:0;height:100%;opacity:0}
+.filmFrame video::-webkit-media-controls-loading-panel,.filmPreview::-webkit-media-controls-loading-panel{display:none}
