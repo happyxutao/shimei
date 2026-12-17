@@ -265,14 +265,21 @@
     touch=null
     if(e.touches.length!==1||e.target.closest('button:not(#motionToggle),form'))return
     const p=e.touches[0]
-    touch={x:p.clientX,y:p.clientY}
+    touch={x:p.clientX,y:p.clientY,toggle:phoneCover.matches&&toggle.contains(e.target)}
   },{passive:true})
   hero.addEventListener('touchend',e=>{
     if(!touch||e.touches.length)return
     const dx=e.changedTouches[0].clientX-touch.x,dy=e.changedTouches[0].clientY-touch.y
+    const tap=touch.toggle&&Math.hypot(dx,dy)<10
     touch=null
+    // Handle a tap even when a preceding swipe suppresses the synthetic click.
+    if(tap&&e.cancelable){
+      e.preventDefault()
+      toggle.click()
+      return
+    }
     if(Math.abs(dx)>44 && Math.abs(dx)>1.7*Math.abs(dy))scene(slide+(dx<0?1:-1))
-  },{passive:true})
+  },{passive:false})
   hero.addEventListener('touchcancel',()=>{touch=null},{passive:true})
 
   function beforeScene() {
