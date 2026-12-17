@@ -6,7 +6,7 @@
 .scenery{z-index:-1;overflow:hidden}
 .scenery:after{content:"";background:linear-gradient(90deg,#041d29cb,transparent 82%),linear-gradient(0deg,#041724ad,transparent 90%)}
 .caption{min-width:0;align-self:center;padding-right:12px;text-shadow:0 2px 15px #03172266}
-.caption small,.transport span,.editorial .open>div+div:before{font:italic 500 clamp(18px,1.55vw,26px)/1.25 Leaf,Georgia,serif;letter-spacing:.04em;color:var(--accent)}
+.caption small,.transport span,.editorial .open>.photo+div:before{font:italic 500 clamp(18px,1.55vw,26px)/1.25 Leaf,Georgia,serif;letter-spacing:.04em;color:var(--accent)}
 .caption small{display:flex;align-items:center;gap:14px}
 .caption i{width:44px;height:1px;background:currentColor}
 .caption h3{font:500 clamp(32px,3.6vw,60px)/1.35 var(--song);letter-spacing:.12em;margin:18px 0 12px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -23,8 +23,8 @@
 .collection .atlas:last-child:nth-child(odd){grid-column:1/-1}
 #cards.editorial article{grid-column:1/-1;border:0;border-radius:0;background:none;box-shadow:none;counter-increment:plate}
 .editorial .photo{border-radius:14px}
-.editorial .open>div+div{position:relative;min-width:0;padding:18px 0 0}
-.editorial .open>div+div:before{content:counter(plate,decimal-leading-zero);position:absolute;right:0;top:14px;color:#b5ced5;font-size:25px}
+.editorial .open>.photo+div{position:relative;min-width:0;padding:18px 0 0}
+.editorial .open>.photo+div:before{content:counter(plate,decimal-leading-zero);position:absolute;right:0;top:14px;color:#b5ced5;font-size:25px}
 .editorial .meta{padding-right:40px}
 .editorial time{margin-left:0}
 .editorial time:before{content:"／";margin-right:9px;color:#638491}
@@ -32,11 +32,11 @@
 .editorial .leadStory .open{display:grid;grid-template-columns:59% 1fr;gap:5%;align-items:center}
 .editorial .leadStory .photo{aspect-ratio:1.82}
 .editorial .leadStory .heart{right:calc(41% + 14px)}
-.editorial .leadStory .open>div+div{padding:0}
-.editorial .leadStory .open>div+div:before{display:block;position:static;content:counter(plate,decimal-leading-zero) "　/　Journal";margin-bottom:22px;font-size:22px;color:#c6dfdb}
+.editorial .leadStory .open>.photo+div{padding:0}
+.editorial .leadStory .open>.photo+div:before{display:block;position:static;content:counter(plate,decimal-leading-zero) "　/　Journal";margin-bottom:22px;font-size:22px;color:#c6dfdb}
 .editorial .leadStory h3{font-size:clamp(26px,2.7vw,48px);margin:10px 0 14px}
 .editorial .leadStory .snippet{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;font-size:16px}
-.editorial .leadStory .open>div+div:after{content:"阅读手记　↗";display:inline-block;border-bottom:1px solid #b6d6dc70;margin-top:26px;padding-bottom:6px;letter-spacing:.12em;font-size:13px}
+.editorial .leadStory .open>.photo+div:after{content:"阅读手记　↗";display:inline-block;border-bottom:1px solid #b6d6dc70;margin-top:26px;padding-bottom:6px;letter-spacing:.12em;font-size:13px}
 #cards.editorial .tall{grid-column:span 5}
 #cards.editorial .wide{grid-column:span 7;align-self:center}
 .editorial .tall .photo{aspect-ratio:.94}
@@ -45,7 +45,6 @@
 .editorial .cinema .photo img{object-fit:contain;background:transparent}
 .photo.previewing{isolation:isolate}
 .photo .filmEdges{position:absolute;z-index:0;inset:0;width:100%;height:100%;pointer-events:none;transform:scale(1.045,1.09);filter:blur(clamp(8px,1.15vw,22px)) saturate(.88) brightness(.88)}
-.editorial .cinema .photo:after{content:"▶";position:absolute;border-radius:50%;padding-left:3px;width:62px;height:62px;display:grid;place-items:center;border:1px solid #ffffff90;background:#082f405e;backdrop-filter:blur(14px);font:22px Arial}
 .editorial .cinema .paper{align-self:start;margin-top:14px}
 @media(max-width:850px){
  #exhibit{grid-template-columns:1fr;padding:26px 0 16px 5%;gap:14px}
@@ -55,9 +54,9 @@
  .scenery:after{background:linear-gradient(100deg,#041d29bb,transparent),linear-gradient(0deg,#041724c9,transparent 85%)}
  .editorial .leadStory .open{display:block}
  .editorial .leadStory .heart{right:14px}
- .editorial .leadStory .open>div+div{padding-top:16px}
- .editorial .leadStory .open>div+div:before{position:absolute;content:counter(plate,decimal-leading-zero);margin:0;top:14px}
- .editorial .leadStory .open>div+div:after{display:none}
+ .editorial .leadStory .open>.photo+div{padding-top:16px}
+ .editorial .leadStory .open>.photo+div:before{position:absolute;content:counter(plate,decimal-leading-zero);margin:0;top:14px}
+ .editorial .leadStory .open>.photo+div:after{display:none}
  .editorial .leadStory h3{margin:6px 0}
  .editorial .leadStory .snippet{font-size:14px;-webkit-line-clamp:2}
  .editorial .cinema .photo{aspect-ratio:16/9}
@@ -69,8 +68,8 @@
  .editorial .wide .photo{aspect-ratio:1.16}
  .editorial .tall .photo{aspect-ratio:.78}
  .editorial :is(.wide,.tall) .meta{font-size:11px;gap:3px;padding:0}
- .editorial :is(.wide,.tall) time,.editorial :is(.wide,.tall) .open>div+div:before{display:none}
- .editorial :is(.wide,.tall) .open>div+div{padding-top:11px}
+ .editorial :is(.wide,.tall) time,.editorial :is(.wide,.tall) .open>.photo+div:before{display:none}
+ .editorial :is(.wide,.tall) .open>.photo+div{padding-top:11px}
  .editorial :is(.wide,.tall) h3{font-size:18px}
  .editorial :is(.wide,.tall) .heart{width:30px;height:30px;top:8px;right:8px}
  #cards.collection:has(.atlas){grid-template-columns:1fr 1fr}
@@ -84,14 +83,13 @@ html.quiet #exhibit *{transition:none}
 [data-fx=light] .scenery .veil{background:linear-gradient(112deg,transparent 32%,#ffe19777 44%,#fffad7 50%,#f6995559 55%,transparent 72%);mix-blend-mode:screen}
 [data-fx=ink] .scenery .veil{background:radial-gradient(ellipse at 43% 40%,#102634,transparent 45%),radial-gradient(ellipse at 58% 80%,#123442,transparent 55%)}
 
-.editorial .external .photo:after,.editorial .cinema .photo:not(:has(img)):after{display:none}
 .editorial .cinema .paper{align-self:center;margin:0}
 @media(max-width:570px){.editorial .paper{font-size:16px;padding:14px}}
 
 /* Film previews stay inside the cover. Controls are siblings of the detail button. */
 .photo .filmPreview{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;pointer-events:none;opacity:0}
 .photo.previewing .filmPreview{opacity:1}
-.photo.previewing :is(img,.paper,.offlineLabel),.editorial .cinema .photo.previewing:after{display:none}
+.photo.previewing :is(img,.paper,.offlineLabel){display:none}
 /* Use the image bounds for both the full card and the timeline thumbnail. */
 .filmSeek{
  --track:linear-gradient(to right,#a4e1df,#e2fff6 var(--played,0%),#e0f4fa75 var(--played,0%),#e0f4fa55);
@@ -116,8 +114,7 @@ html.quiet #exhibit *{transition:none}
 .previewTools button{width:40px;height:40px;border-radius:50%}
 .previewTools button:is(:hover,:focus-visible),.previewSound[aria-pressed=true]{background:#ffffff30}
 .previewTools svg{width:20px;height:20px;pointer-events:none}
-.previewToggle svg{fill:currentColor}
-.previewToggle[data-playing=true] .start,.previewToggle[data-playing=false] .pause,.previewSound[aria-pressed=true] .off,.previewSound[aria-pressed=false] .on{display:none}
+.previewSound[aria-pressed=true] .off,.previewSound[aria-pressed=false] .on{display:none}
 .timeline .previewTools{position:static;width:max-content;margin:0 0 8px 8px}
 .timeline .previewTools button{width:36px;height:36px}
 
@@ -177,9 +174,9 @@ html.quiet #exhibit #filters *{transition:none}
 .editorial h3,.atlas h3{color:var(--vellum);letter-spacing:.055em;text-wrap:pretty}
 .editorial .snippet{color:#aec7cc;line-height:1.85}
 .editorial .meta b{color:var(--seafoam);font-weight:400}
-.editorial .leadStory .open>div+div:before{color:#9dbfbf;font-size:19px;margin-bottom:18px}
-.editorial .open>div+div:before{color:#94b9bb}
-.editorial .leadStory .open>div+div:after{color:var(--seafoam);border-color:#a4cfca7a}
+.editorial .leadStory .open>.photo+div:before{color:#9dbfbf;font-size:19px;margin-bottom:18px}
+.editorial .open>.photo+div:before{color:#94b9bb}
+.editorial .leadStory .open>.photo+div:after{color:var(--seafoam);border-color:#a4cfca7a}
 .editorial .leadStory .open{grid-template-columns:59% minmax(0,1fr)}
 #cards .heart{border-color:#ffffff47;background-color:#05242f70}
 #cards .heart.liked{background:#fff8ef;color:#b95446}
@@ -213,7 +210,7 @@ footer .signature{display:inline-flex;align-items:center;gap:10px;color:#d9ede6}
  .archive .heading{margin:28px 0 18px;gap:8px}
  .caption p{font-size:14px}
  .scenery:after{background:linear-gradient(110deg,#061a29b8,transparent 92%),linear-gradient(0deg,#031822c7,transparent 88%)}
- .editorial .leadStory .open>div+div:before{font-size:20px}
+ .editorial .leadStory .open>.photo+div:before{font-size:20px}
  .transport button{width:38px;height:38px}
 }
 @media(max-width:570px){
@@ -234,7 +231,6 @@ footer .signature{display:inline-flex;align-items:center;gap:10px;color:#d9ede6}
  .editorial :is(.wide,.tall) h3{font-size:18px}
  .previewTools{top:9px;left:9px}
  .editorial .cinema .heart{top:11px;right:11px}
- .editorial .cinema .photo:after{width:46px;height:46px;font-size:16px}
  .previewTools button{width:40px;height:40px}
  #modal.filmView{width:96%;border-radius:18px}
 }
@@ -266,3 +262,17 @@ html:not(.quiet) .photo:not(.previewing) .filmPreview{transition:none}
 .filmFrame.showStill>img{display:block;width:100%;max-height:52dvh;object-fit:contain;pointer-events:none}
 .filmFrame.showStill video{position:absolute;inset:0;height:100%;opacity:0}
 .filmFrame video::-webkit-media-controls-loading-panel,.filmPreview::-webkit-media-controls-loading-panel{display:none}
+
+/* The frame is the playback target. Only a paused frame carries a play glyph. */
+#cards button.photo{width:100%;isolation:isolate;transform:none;outline-offset:-3px}
+#cards button.photo.pausedFrame:after{content:"";position:absolute;z-index:2;pointer-events:none;inset:50% auto auto 50%;translate:-42% -50%;width:clamp(28px,3.4vw,48px);aspect-ratio:.87;background:#ffffffdb;clip-path:polygon(0 0,100% 50%,0 100%)}
+#cards button.photo:focus-visible{outline:2px solid #e5fffb}
+#cards h3:has(.editFilm){width:fit-content;max-width:100%}
+#cards .editFilm{display:block;max-width:100%;text-align:left;letter-spacing:inherit;overflow-wrap:anywhere}
+#cards button.snippet{display:block;width:100%;text-align:left}
+#cards button.meta{justify-content:start}
+#cards .previewTools{padding:0;z-index:2}
+@media(hover:hover){
+ #cards .editFilm:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em}
+ #cards button.snippet:hover{color:white}
+}

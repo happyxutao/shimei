@@ -394,9 +394,16 @@ function render(){
   cards.innerHTML=categories().map((c,i)=>`<button class="atlas" data-id="category-${esc(c)}"><img loading="lazy" decoding="async" src="${esc(previewArt(data.find(d=>d.cat===c&&d.img)?.img||asset([0,5,4,6,13,1,15,16][i%8])))}" alt=""><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
   all('.atlas').forEach(b=>b.onclick=()=>{go(0,b.querySelector('h3').textContent);$('.heading').scrollIntoView()});reveal();return
  }
- cards.innerHTML=filtered.map((d,i)=>`<article class="${line?"":externalOnly(d)?"cinema external":isFilm(d)?"cinema":"story"}" data-id="${esc(d.id)}"><button class="open"><div class="photo tone${i%3}">${d.img?'<img loading="lazy" decoding="async" fetchpriority="low" alt="" '+(d.demo&&nearPhotos?'data-art':'src')+'="'+esc(previewArt(d.img))+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${externalOnly(d)?'<span class="badge">作品链接 ↗</span>':''}</div>
- <div><div class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></div><h3>${esc(d.title)}</h3><p class="snippet">${esc(d.body||d.place)}</p></div></button>
- <button class="heart ${like(d)?'liked':''}" aria-label="${like(d)?'取消收藏':'收藏'}${esc(d.title)}">${icon('heart')}</button></article>`).join('')
+ cards.innerHTML=filtered.map((d,i)=>{
+  const film=isFilm(d)
+  const tag=film?'div':'button'
+  const name=esc(d.title)
+  const photo=film?'button':'div'
+  return `<article class="${line?"":externalOnly(d)?"cinema external":isFilm(d)?"cinema":"story"}" data-id="${esc(d.id)}"><${tag} class="open"><${photo} class="photo tone${i%3}">${d.img?'<img loading="lazy" decoding="async" fetchpriority="low" alt="" '+(d.demo&&nearPhotos?'data-art':'src')+'="'+esc(previewArt(d.img))+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${externalOnly(d)?'<span class="badge">作品链接 ↗</span>':''}</${photo}>
+ <div><${film?'button':'div'} class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></${film?'button':'div'}>
+ <h3>${film?'<button class="editFilm" title="编辑作品">'+name+'</button>':name}</h3>
+ ${film?'<button class="snippet">'+esc(d.body||d.place||'查看作品详情')+'</button>':'<p class="snippet">'+esc(d.body||d.place)+'</p>'}</div></${tag}>
+ <button class="heart ${like(d)?'liked':''}" aria-label="${like(d)?'取消收藏':'收藏'}${esc(d.title)}">${icon('heart')}</button></article>`}).join('')
  if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===3?'把镜头里的故事，收进你的作品集。':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':tab===3?'添加视频':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit(cat?{cat}:{})}
  if(!line)arrangeStories()
  all('article').forEach((a,i)=>{
@@ -406,8 +413,17 @@ function render(){
    const img=cover.querySelector('img[data-art]')
    if(img)nearPhotos.observe(img)
   }
-  filmPreviews.bind(a,cover,d)
-  a.querySelector('.open').onclick=e=>detail(d,cover,isFilm(d)&&(cover.contains(e.target)||e.detail===0))
+  const inspect=()=>detail(d,cover)
+  if(isFilm(d)){
+   cover.setAttribute('aria-label','查看作品 · '+d.title)
+   cover.onclick=inspect
+   filmPreviews.bind(a,cover,d)
+   a.querySelector('.editFilm').onclick=()=>{if(!blocked())edit(d)}
+   for(const button of a.querySelectorAll('.meta,.snippet')){
+    button.title='查看作品详情'
+    button.onclick=inspect
+   }
+  }else a.querySelector('.open').onclick=inspect
   a.querySelector('.heart').onclick=async()=>{
    const adding=!like(d)
    if(d.demo){localStorage[d.id]=like(d)?'0':'1';render()}
@@ -788,9 +804,10 @@ const filmPreviews=(()=>{
   const playing=active&&!current.video.paused
   item.sound.setAttribute('aria-pressed',String(audible))
   item.sound.title=audible?'关闭声音':'打开声音'
-  item.toggle.title=playing?'暂停预览':'播放预览'
-  item.toggle.setAttribute('aria-label',item.toggle.title+' · '+item.d.title)
-  item.toggle.dataset.playing=String(playing)
+  const manualOnly=reduced.matches||navigator.connection?.saveData||!observer
+  const paused=item.manual||item.blocked||(active?current.denied:manualOnly)
+  item.cover.setAttribute('aria-label',(playing?'暂停预览':'播放预览')+' · '+item.d.title)
+  item.cover.classList.toggle('pausedFrame',!playing&&!!paused)
   item.article.classList.toggle('isPlaying',playing)
  }
  function stop(){
@@ -827,7 +844,8 @@ const filmPreviews=(()=>{
    return
   }
   item.blocked=true
-  if(user)notice('预览暂时无法播放，请点开作品重试')
+  reflect(item)
+  if(user)notice('预览暂时无法播放，可点简介查看原片')
   choose()
  }
  function play(session){
@@ -898,9 +916,10 @@ const filmPreviews=(()=>{
    item.retried=false
    audioState()
   }
-  video.onvolumechange=video.onpause=()=>{if(session===current)audioState()}
+  video.onvolumechange=video.onplay=video.onpause=()=>{if(session===current)audioState()}
   video.onerror=()=>failed(session)
   cover.append(video)
+  reflect(item)
   try{
    let src
    if(d.video)src=session.url=URL.createObjectURL(d.video)
@@ -922,15 +941,25 @@ const filmPreviews=(()=>{
   if(!allowed()){stop();return}
   if(current&&observer&&current.item.ratio<.12)stop()
   if(reduced.matches||navigator.connection?.saveData)return
-  let next
+  // More than one landscape video can be fully visible on a phone.
+  // Prefer the one nearest the centre, with a small margin to prevent flicker.
+  function distance(item){
+   const rect=item.cover.getBoundingClientRect()
+   return Math.abs(rect.top+rect.height/2-innerHeight/2)
+  }
+  let next,nearest=Infinity
   for(const item of entries.values()){
-   if(item.ratio>=.32&&!item.manual&&!item.blocked&&(!next||item.ratio>next.ratio))next=item
+   if(item.ratio<.32||item.blocked)continue
+   const offset=distance(item)
+   if(offset<nearest){nearest=offset;next=item}
   }
   if(!next)return
   if(current){
    const active=current.item
-   if(active===next||active.ratio>=.55&&!current.video.muted||next.ratio<active.ratio+.16)return
+   if(active===next||active.ratio>=.32&&distance(active)<nearest+42)return
+   if(next.manual)stop()
   }
+  if(next.manual)return
   timer=setTimeout(()=>start(next),130)
  }
  const observer=window.IntersectionObserver&&new IntersectionObserver(changes=>{
@@ -975,7 +1004,7 @@ const filmPreviews=(()=>{
   if(!isFilm(d)||(!d.video&&!directFilm(d)&&!(d.clip&&account)))return
   const bar=document.createElement('div')
   bar.className='previewTools'
-  bar.innerHTML='<button type="button" class="previewToggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="start" d="M8 5l11 7-11 7Z"/><path class="pause" d="M7 5h3v14H7zm7 0h3v14h-3z"/></svg></button><button type="button" class="previewSound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>'
+  bar.innerHTML='<button type="button" class="previewSound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>'
   const seek=document.createElement('input')
   seek.type='range'
   seek.className='filmSeek'
@@ -991,17 +1020,23 @@ const filmPreviews=(()=>{
    v.currentTime=Math.min(Number(seek.value),v.duration)
    seek.style.setProperty('--played',100*v.currentTime/v.duration+'%')
   }
-  const item={article,d,cover,seek,ratio:0,toggle:bar.firstElementChild,sound:bar.lastElementChild}
+  const item={article,d,cover,seek,ratio:0,sound:bar.lastElementChild}
   item.poster=cover.querySelector('img')
   item.poster?.addEventListener('load',()=>repaint(item))
   if(item.poster?.complete)repaint(item)
   item.sound.setAttribute('aria-label','预览声音 · '+d.title)
-  item.toggle.onclick=()=>{
+  cover.onclick=()=>{
+   clearTimeout(timer)
+   if(current?.item===item&&!current.ready){
+    item.manual=true
+    stop()
+    return
+   }
    if(current?.item===item&&current.ready){
     current.user=true
     item.manual=!current.video.paused
     if(item.manual)current.video.pause()
-    else play(current)
+    else {current.denied=false;play(current)}
     audioState()
     return
    }
@@ -1010,9 +1045,8 @@ const filmPreviews=(()=>{
   item.sound.onclick=()=>{
    if(current?.item!==item){start(item,true,true);return}
    current.user=true
-   item.manual=false
    current.video.muted=!current.video.muted
-   if(current.ready&&current.video.paused)play(current)
+   if(current.ready&&!item.manual&&current.video.paused)play(current)
    audioState()
   }
   article.append(bar,seek)
