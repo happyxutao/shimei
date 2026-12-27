@@ -492,3 +492,44 @@ html.quiet #mistLines span:after{animation:none}
 #nextPrompt{grid-column:2;justify-self:end}
 #sceneCard #companionReset{grid-column:1;justify-self:start;color:var(--sub);font-size:12px}
 @media(max-width:380px){#sceneCard{padding-inline:10px 4px}#sceneKind{letter-spacing:.03em}#scenePrompt{font-size:15px}}
+
+/* Guest reading and owner-only publication controls. The HTML is read-only
+   before the SDK loads. The server, not the data-role attribute, grants access. */
+body:not([data-role=owner]) [data-owner],body[data-role=owner] [data-visitor],#feedStatus:empty{display:none!important}
+#ownerLogin,#refreshFeed,#checkVisibility,#magic,#exitAccount,#del,#stream,.workLink,#setPublic,#login button{min-height:44px;min-width:44px}
+#ownerLogin,#refreshFeed,#checkVisibility{padding:0 12px;font-size:13px;letter-spacing:.06em;color:var(--seafoam);border-radius:24px}
+#ownerLogin{color:var(--vellum);background:#06263145;border:1px solid #d3f6ec4a;padding-inline:16px}
+#ownerLogin:is(:hover,:focus-visible),#refreshFeed:hover,#checkVisibility:hover{background:#c5e8df1f;color:white}
+body[data-role=visitor] :is(nav button,#search){min-width:44px;min-height:44px}
+body[data-role=visitor] .timeline .open{padding-right:0}
+#cards .readFilm{display:block;max-width:100%;letter-spacing:inherit;text-align:left;overflow-wrap:anywhere}
+#cards .readFilm:hover{text-decoration:underline;text-underline-offset:.18em}
+#refreshFeed{order:2;white-space:nowrap}
+#feedStatus{padding:clamp(38px,7vw,86px) 0;text-align:center;color:var(--sub);letter-spacing:.08em}
+#publication{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;border-block:1px solid var(--line);padding:16px 0;margin-top:20px}
+.mediaActions+#publication{border-top:0;padding-top:0}
+.visibility{display:inline-flex;align-items:center;gap:6px;color:var(--sub);font:400 12px/1.65 var(--reader);letter-spacing:.055em;white-space:nowrap}
+.visibility:before{content:"";width:6px;height:6px;border-radius:50%;border:1px solid currentColor}
+.visibility[data-scope=public]{color:var(--seafoam)}
+.visibility[data-scope=public]:before{background:currentColor}
+.visibility[data-scope=unknown]{color:var(--sun)}
+#visibilityStatus{font-size:15px}
+#visibilityHint{width:100%;margin:0;color:var(--sub)}
+#editVisibility{padding-left:12px;border-inline-start:2px solid var(--seafoam);color:var(--sub)}
+#setPublic{margin-left:auto;color:var(--seafoam);border-color:#b7e6db80}
+#setPublic:not(:disabled):hover{color:var(--on-vellum);background:var(--seafoam)}
+#setPublic:disabled{cursor:not-allowed}
+#checkVisibility{border:1px solid var(--line)}
+#del{padding-inline:10px}
+@media(max-width:770px){
+ body[data-role=visitor] nav{justify-content:center;gap:clamp(28px,11vw,64px)}
+ body[data-role=visitor] .stage{grid-template-rows:1fr auto}
+ body[data-role=visitor] .slides{min-height:44px}
+ #ownerLogin{padding-inline:12px}
+}
+@media(max-width:479px){
+ .archive .heading #refreshFeed{grid-column:1/-1;grid-row:2;justify-self:start;padding-inline:0;justify-content:flex-start}
+ .archive .heading #refreshFeed:hover{background:none;text-decoration:underline}
+ #publication{gap:10px 6px}
+ #setPublic{padding-inline:14px}
+}

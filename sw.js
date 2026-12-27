@@ -1,7 +1,7 @@
-const release=94
+const release=95
 const version='shimei-public-v'+release
 const artCache='shimei-art-v80'
-const files=['style.css?v=94','app.js?v=94','gallery.js?v=80','gallery.css?v=90','album.css?v=91','motion.js?v=94','album.js?v=91','sound.js?v=94','cloud.js?v=87','fonts/ink80.woff','fonts/read80.woff','fonts/leaf.woff','assets/shimei.svg','assets/xiaoshi.webp?v=92']
+const files=['style.css?v=95','app.js?v=95','gallery.js?v=95','gallery.css?v=90','album.css?v=91','motion.js?v=94','album.js?v=95','sound.js?v=94','cloud.js?v=95','fonts/ink80.woff','fonts/read80.woff','fonts/leaf.woff','assets/shimei.svg','assets/xiaoshi.webp?v=92']
 const artwork=new Set([
  'xiaoshi.bundle.js?v=92','assets/xiaoshi.glb?v=92',
  'assets/fjord-phone.webp','assets/fjord-wide.webp','assets/tide.jpg','assets/tide-phone.webp',

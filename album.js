@@ -15,7 +15,7 @@ window.journalAlbum=(()=>{
  }
  function valid(){
   if(!session)return false
-  if(modal.open&&!locked()&&session.owner===account?.id)return true
+  if(modal.open&&session.owner===account&&(!session.demo||account))return true
   reset()
   if(modal.open)modal.close()
   return false
@@ -247,7 +247,9 @@ window.journalAlbum=(()=>{
  }
  function open(collection){
   if(!collection.length||modal.open)return
-  display({ids:collection.map(d=>d.id),index:Math.floor(Math.random()*collection.length),demo:collection[0].demo,owner:account?.id})
+  const source=new Set(collection[0].demo&&account&&!hidden?demo:items)
+  if(collection.some(d=>!source.has(d)||d.deleted))return
+  display({ids:collection.map(d=>d.id),index:Math.floor(Math.random()*collection.length),demo:!!collection[0].demo,owner:account})
  }
  modal.addEventListener('keydown',e=>{
   if(!session||session.reading||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing)return
@@ -268,16 +270,16 @@ window.journalAlbum=(()=>{
  modal.addEventListener('cancel',returnToBook,true)
  modal.addEventListener('close',()=>{
   if(modal.open||!session)return
-  const restore=!locked()&&session.owner===account?.id&&!wander.hidden
+  const restore=session.owner===account&&!wander.hidden
   reset()
   if(restore)wander.focus({preventScroll:true})
  })
- // A direct album link waits for the normal, unlocked journal to render.
- // Never act on a sign-in redirect or try to reveal a hidden collection.
+ // Only react once an actual collection is ready, not to loading-state renders.
  if(location.hash==='#album'&&!new URLSearchParams(location.search).has('code')){
   const ready=new MutationObserver(()=>{
+   if(wander.hidden)return
    ready.disconnect()
-   if(location.hash==='#album'&&!wander.hidden&&!modal.open&&!locked())wander.click()
+   if(location.hash==='#album'&&!modal.open)wander.click()
   })
   ready.observe(wander,{attributes:true,attributeFilter:['hidden']})
   window.addEventListener('pagehide',()=>ready.disconnect(),{once:true})

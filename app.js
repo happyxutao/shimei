@@ -132,7 +132,7 @@ scene(0,'initial');$('#prev').onclick=()=>scene(slide-1);$('#next').onclick=()=>
 function pickMemory(data){
  const collection=data.some(d=>!d.demo)?data.filter(d=>!d.demo):data
  $('#wander').hidden=!collection.length
- $('#wander').onclick=()=>{if(!blocked())window.journalAlbum?.open(collection)}
+ $('#wander').onclick=collection.length?()=>window.journalAlbum?.open(collection):null
 }
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const coverPaused=()=>reducedMotion.matches||document.documentElement.classList.contains('quiet')
@@ -163,10 +163,11 @@ const mist=(()=>{
    copy.append(when)
    del.type='button';del.textContent='删除';del.ariaLabel='删除这条留言'
    del.onclick=async()=>{
-    if(locked()||d.owner!==scope()||!confirm('删除这条留言？同步后，其他设备也会移除。'))return
+    if(locked()||!del.isConnected||d.owner!==scope()||!confirm('删除这条留言？同步后，其他设备也会移除。'))return
+    const user=account
     del.disabled=true
-    try{await write([{kind:'mist',id:d.id,owner:d.owner,rev:Math.max(Date.now(),d.rev+1),deleted:true}])}
-    catch(e){del.disabled=false;error(e)}
+    try{await write([{kind:'mist',id:d.id,owner:d.owner,rev:Math.max(Date.now(),d.rev+1),deleted:true}],user)}
+    catch(e){if(activeOwner(user)){del.disabled=false;error(e)}}
    }
    row.append(copy,del);list.append(row)
   }
@@ -186,12 +187,16 @@ const mist=(()=>{
   play();paintHistory()
  }
  function reset(){
-  quickText.value=''
+  clearTimeout(clock)
+  records=[];queue=[];next=serial=0
+  composing=saving=migrating=false
+  quickText.value='';quickText.defaultValue=''
+  box.replaceChildren();box.style.minHeight=''
   if($('#mistHistoryList')&&modal.open)modal.close()
-  set([])
  }
  async function migrate(){
   if(migrating||locked())return
+  const user=account
   migrating=true
   try{
    let saved
@@ -200,9 +205,9 @@ const mist=(()=>{
    const lines=saved.filter(validText)
    if(!lines.length)return
    const t=Date.now()-lines.length
-   await write(lines.map((line,i)=>create(line,t+i)))
-   sessionStorage.removeItem(key)
-  }finally{migrating=false}
+   await write(lines.map((line,i)=>create(line,t+i)),user)
+   if(activeOwner(user))sessionStorage.removeItem(key)
+  }finally{if(activeOwner(user))migrating=false}
  }
  const hero=$('#hero')
  const paused=()=>document.hidden||hero.hidden||coverPaused()
@@ -266,13 +271,14 @@ const mist=(()=>{
   if(composing||!line||line.length>22)return
   if(saving||blocked())return
   saving=true
-  const draft=quickText.value
+  const draft=quickText.value,user=account
   try{
    serial=Math.max(Date.now(),serial+1)
-   await write([create(line,serial)])
+   await write([create(line,serial)],user)
+   if(!activeOwner(user))return
    if(quickText.value===draft)quickText.value=''
    quickText.dispatchEvent(new Event('input',{bubbles:true}))
-  }catch(e){error(e)}finally{saving=false}
+  }catch(e){if(activeOwner(user))error(e)}finally{if(activeOwner(user))saving=false}
  }
  window.addEventListener('resize',()=>{box.style.minHeight=''})
  document.addEventListener('visibilitychange',play)
@@ -309,44 +315,70 @@ function error(e){let m=e.message||String(e);if(modal.open)$('#content .error').
 window.onunhandledrejection=e=>error(e.reason)
 $('#close').onclick=()=>modal.close()
 $('#filmBack').onclick=()=>$('#close').click()
-const db=new Promise((ok,no)=>{
- const r=indexedDB.open('shimei-journal',1)
- r.onupgradeneeded=()=>r.result.createObjectStore('entries',{keyPath:'id'})
- r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)
-})
-async function write(rows){
- if(locked())throw Error('请先登录')
- const base=await db
+// An owner object represents one verified login, not just a user ID. Old jobs
+// must not continue across logout, even if the same owner signs back in.
+let db
+const transactions=new Set()
+function closeJournal(){
+ for(const tx of transactions)try{tx.abort()}catch{}
+ transactions.clear()
+ db?.then(base=>base.close(),()=>{})
+ db=null
+}
+async function openJournal(user){
+ requireOwner(user)
+ if(!db)db=new Promise((ok,no)=>{
+  const r=indexedDB.open('shimei-journal',1)
+  r.onupgradeneeded=()=>{
+   if(!activeOwner(user))return r.transaction.abort()
+   r.result.createObjectStore('entries',{keyPath:'id'})
+  }
+  r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)
+ })
+ return db
+}
+function transaction(base,user){
+ requireOwner(user)
+ const tx=base.transaction('entries','readwrite')
+ transactions.add(tx)
+ const done=()=>transactions.delete(tx)
+ tx.addEventListener('complete',done);tx.addEventListener('abort',done)
+ return tx
+}
+async function write(rows,user=account){
+ const base=await openJournal(user)
  await new Promise((ok,no)=>{
-  const tx=base.transaction('entries','readwrite')
+  const tx=transaction(base,user)
   tx.oncomplete=ok;tx.onabort=()=>no(new Error('保存失败，请检查浏览器存储空间'))
   rows.forEach(r=>tx.objectStore('entries').put(r))
  })
- await refresh()
+ requireOwner(user)
+ await refresh(user)
+ requireOwner(user)
  plan()
 }
-async function refresh(){
- const base=await db
- const uid=account?.id||''
- // Adopt only unowned local messages, in the same transaction as the read.
+async function refresh(user=account){
+ if(!activeOwner(user))return
+ const base=await openJournal(user)
+ // Adopt unowned legacy messages only after the owner has been verified.
  const rows=await new Promise((ok,no)=>{
-  const tx=base.transaction('entries',uid?'readwrite':'readonly')
+  const tx=transaction(base,user)
   const store=tx.objectStore('entries'),r=store.getAll()
   r.onsuccess=()=>{
-   if(uid&&account?.id===uid)for(const row of r.result){
-    if(row.kind==='mist'&&!row.owner){row.owner=uid;store.put(row)}
+   if(activeOwner(user))for(const row of r.result){
+    if(row.kind==='mist'&&!row.owner){row.owner=user.id;store.put(row)}
    }
   }
   tx.oncomplete=()=>ok(r.result);tx.onabort=()=>no(tx.error)
  })
- if(uid!==(account?.id||''))return
+ if(!activeOwner(user))return
  items=rows.filter(d=>d.kind!=='mist')
  mist.set(rows.filter(d=>d.kind==='mist'))
  render()
  await mist.migrate()
 }
-const like=d=>d.demo?localStorage[d.id]==='1':d.liked
-const categories=()=>[...new Set([...names,...items.filter(d=>!d.deleted).map(d=>d.cat)])]
+const like=d=>!!account&&(d.demo?localStorage[d.id]==='1':d.liked)
+const categories=()=>[...new Set([...(account?names:[]),...items.filter(d=>!d.deleted&&(account||tab!==3||isFilm(d))).map(d=>d.cat)])]
 // Native lazy loading still pulls several screens of demo photos on fast connections.
 const nearPhotos=window.IntersectionObserver&&new IntersectionObserver(changes=>{
  for(const {target,isIntersecting} of changes){
@@ -361,34 +393,46 @@ function render(){
  nearPhotos?.disconnect()
  filmPreviews.reset()
  const previousView=cards.dataset.view
- const view=locked()?'locked':JSON.stringify([tab,cat,line,hidden])
+ const owner=!!account
+ if(!owner){
+  if(tab!==3)tab=0
+  if(cat&&!categories().includes(cat))cat=''
+ }
+ const view=JSON.stringify([owner,tab,cat,line,owner&&hidden])
  cards.dataset.view=view
  function reveal(){
   window.journalMotion?.revealCards(previousView!==view)
  }
- xiaoshi.hidden=locked()
- if(xiaoshi.hidden){
-  resetCompanion()
-  $('#wander').hidden=true;$('#wander').onclick=null
-  cards.innerHTML='<div class="empty">已退出登录，手记保留在此浏览器。<br><button class="primary">登录拾美</button></div>'
-  $('.empty button').onclick=()=>$('#sync').click()
-  $('#count').textContent='';clearExhibit();$('#hero').hidden=true;$('#title').textContent='私人手记';return
- }
+ xiaoshi.hidden=!owner
  const atlas=tab===1
- const data=[...items.filter(d=>!d.deleted),...hidden?[]:demo].sort((a,b)=>Number(!!a.demo)-Number(!!b.demo)||b.date.localeCompare(a.date)||(b.rev||0)-(a.rev||0))
- if(tab===0)pickMemory(data)
+ const data=items.filter(d=>!d.deleted)
+ if(owner){
+  if(!hidden)data.push(...demo)
+  data.sort((a,b)=>Number(!!a.demo)-Number(!!b.demo)||b.date.localeCompare(a.date)||(b.rev||0)-(a.rev||0))
+ }
+ pickMemory(data)
  const keyword=query.value.trim().toLowerCase()
  const filtered=data.filter(d=>(tab!==3||isFilm(d))&&(tab!==2||like(d))&&(!cat||cat===d.cat)&&
   (!keyword||[d.title,d.body,d.cat,d.place].join(' ').toLowerCase().includes(keyword)))
  all('nav button').forEach((b,i)=>{b.classList.toggle('active',i===tab);b.setAttribute('aria-current',i===tab?'page':'false')})
- $('#title').textContent=['美学手记','美学图鉴','我的收藏','视频作品'][tab]
- $('#count').textContent=atlas?categories().length+' 类':filtered.length+(tab===3?' 部':' 篇')
+ $('#title').textContent=!owner&&tab===0?'公开手记':['美学手记','美学图鉴','我的收藏','视频作品'][tab]
+ const pending=!owner&&feedState!=='ready'
+ $('#count').textContent=pending?'':atlas?categories().length+' 类':filtered.length+(tab===3?' 部':' 篇')
  $('#hero').hidden=tab!==0||!$('#query').hidden
- $('#views').hidden=atlas
+ $('#views').hidden=atlas||(!owner&&!items.length)
  all('#views button').forEach((b,i)=>{b.classList.toggle('active',i===Number(line));b.setAttribute('aria-pressed',String(i===Number(line)))})
- $('#exhibit').hidden=atlas
- $('#examples').textContent=hidden?'显示示例手记':'隐藏示例手记'
- drawExhibit(atlas,data)
+ $('#examples').textContent=owner?(hidden?'显示示例手记':'隐藏示例手记'):''
+ $('#feedStatus').textContent=owner?'':feedState==='loading'?'正在加载公开内容…':feedState==='error'?'公开内容加载失败，请重试。':!items.length?'暂时没有公开内容':''
+ const reload=$('#refreshFeed')
+ reload.disabled=feedState==='loading'
+ reload.textContent=feedState==='error'?'重试':'刷新'
+ reload.setAttribute('aria-label',reload.textContent+'公开内容')
+ const exhibitData=owner||tab!==3?data:data.filter(isFilm)
+ if(!owner&&!exhibitData.length)clearExhibit()
+ else{
+  $('#exhibit').hidden=atlas
+  drawExhibit(atlas,exhibitData)
+ }
  cards.className=atlas?'collection':line?'timeline':'editorial'
  if(atlas){
   cards.innerHTML=categories().map((c,i)=>`<button class="atlas" data-id="category-${esc(c)}"><img loading="lazy" decoding="async" src="${esc(previewArt(data.find(d=>d.cat===c&&d.img)?.img||asset([0,5,4,6,13,1,15,16][i%8])))}" alt=""><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
@@ -403,11 +447,17 @@ function render(){
   const name=esc(d.title)
   const photo=film?'button':'div'
   return `<article class="${line?"":externalOnly(d)?"cinema external":isFilm(d)?"cinema":"story"}" data-id="${esc(d.id)}"><${tag} class="open"><${photo} class="photo tone${i%3}">${d.img?'<img loading="lazy" decoding="async" fetchpriority="low" alt="" '+(d.demo&&nearPhotos?'data-art':'src')+'="'+esc(previewArt(d.img))+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${externalOnly(d)?'<span class="badge">作品链接 ↗</span>':''}</${photo}>
- <div><${film?'button':'div'} class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></${film?'button':'div'}>
- <h3>${film?'<button class="editFilm" title="编辑作品">'+name+'</button>':name}</h3>
+ <div><${film?'button':'div'} class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':owner?'<span class="visibility"></span>':''}<time>${esc(d.date.replaceAll('-','.'))}</time></${film?'button':'div'}>
+ <h3>${film?`<button class="${owner?'editFilm':'readFilm'}" title="${owner?'编辑作品':'查看作品详情'}">${name}</button>`:name}</h3>
  ${film?'<button class="snippet">'+esc(d.body||d.place||'查看作品详情')+'</button>':'<p class="snippet">'+esc(d.body||d.place)+'</p>'}</div></${tag}>
- <button class="heart ${liked?'liked':''}" aria-pressed="${liked}" aria-label="收藏${name}" title="${liked?'取消收藏':'收藏'}">${icon('heart')}</button></article>`}).join('')
- if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===3?'把镜头里的故事，收进你的作品集。':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':tab===3?'添加视频':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit(cat?{cat}:{})}
+ ${owner?`<button class="heart ${liked?'liked':''}" aria-pressed="${liked}" aria-label="收藏${name}" title="${liked?'取消收藏':'收藏'}">${icon('heart')}</button>`:''}</article>`}).join('')
+ if(!filtered.length&&(owner||items.length)){
+  const text=query.value?'没有找到相关手记':!owner?'暂时没有公开的视频':tab===3?'把镜头里的故事，收进你的作品集。':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'
+  const action=query.value?'清空搜索':!owner?'':tab===3?'添加视频':'写一篇手记'
+  cards.innerHTML=`<div class="empty">${text}${action?`<br><button class="secondary">${action}</button>`:''}</div>`
+  if(action)cards.querySelector('button').onclick=()=>query.value?go(tab,cat):edit(cat?{cat}:{})
+ }
+ if(owner)paintVisibility()
  if(!line)arrangeStories()
  all('article').forEach((a,i)=>{
   const d=filtered[i]
@@ -420,18 +470,24 @@ function render(){
   if(isFilm(d)){
    cover.setAttribute('aria-label','查看作品 · '+d.title)
    cover.onclick=inspect
-   filmPreviews.bind(a,cover,d)
-   a.querySelector('.editFilm').onclick=()=>{if(!blocked())edit(d)}
-   for(const button of a.querySelectorAll('.meta,.snippet')){
+   if(owner){
+    filmPreviews.bind(a,cover,d)
+    a.querySelector('.editFilm').onclick=()=>edit(d)
+   }else if(!externalOnly(d))cover.classList.add('pausedFrame')
+   for(const button of a.querySelectorAll('.meta,.snippet,.readFilm')){
     button.title='查看作品详情'
     button.onclick=inspect
    }
   }else a.querySelector('.open').onclick=inspect
+  if(!owner)return
   a.querySelector('.heart').onclick=async()=>{
-   const adding=!like(d)
-   if(d.demo){localStorage[d.id]=like(d)?'0':'1';render()}
-   else await write([{...d,liked:!like(d),rev:Date.now()}])
-   if(adding)window.journalMotion?.favorite(d.id)
+   if(locked()||!a.isConnected)return
+   const adding=!like(d),user=account
+   try{
+    if(d.demo){localStorage[d.id]=like(d)?'0':'1';render()}
+    else await write([{...d,liked:adding,rev:Math.max(Date.now(),d.rev+1)}],user)
+    if(adding&&activeOwner(user))window.journalMotion?.favorite(d.id)
+   }catch(e){if(activeOwner(user))error(e)}
   }
  })
  if(focused){
@@ -441,12 +497,15 @@ function render(){
  }
  reveal()
 }
-function go(n,c=''){window.scrollTo(0,0);tab=n;cat=c;query.value='';$('#query').hidden=true;render()}
+function go(n,c=''){
+ if(!account&&n!==0&&n!==3)return
+ window.scrollTo(0,0);tab=n;cat=c;query.value='';$('#query').hidden=true;render()
+}
 all('nav button').forEach((b,i)=>b.onclick=()=>go(i))
 $('#brand').onclick=()=>go(0)
 all('#views button').forEach((b,i)=>b.onclick=()=>{line=!!i;render()})
-$('#examples').onclick=()=>{hidden=!hidden;localStorage.hideDemo=hidden?'1':'0';render()}
-$('#search').onclick=()=>{if(blocked())return;if(tab===1)go(0);$('#query').hidden=false;render();query.focus()}
+$('#examples').onclick=()=>{if(locked())return;hidden=!hidden;localStorage.hideDemo=hidden?'1':'0';render()}
+$('#search').onclick=()=>{if(tab===1)go(0);$('#query').hidden=false;render();query.focus()}
 query.oninput=render;$('#closeSearch').onclick=()=>go(tab,cat)
 const isFilm=d=>!!(d.video||d.link||d.clip)
 const directFilm=d=>d.link&&/\.(mp4|webm|mov|m4v)$/i.test(new URL(d.link).pathname)
@@ -497,8 +556,8 @@ function detailCover(video,img,pending){
  watchFrames(video,hide,reveal)
 }
 function player(d){
- const src=d.video?localUrl(d.video):directFilm(d)?d.link:''
- if(src)return `<video class="detail" controls playsinline webkit-playsinline x5-playsinline preload="metadata" poster="${esc(d.img)}" src="${esc(src)}"></video>`
+ const src=account&&d.video?localUrl(d.video):directFilm(d)&&(account||!d.clip)?d.link:''
+ if(src)return `<video class="detail" controls playsinline webkit-playsinline x5-playsinline preload="${account?'metadata':'none'}" poster="${esc(d.img)}" src="${esc(src)}"></video>`
  return d.img?'<img class="detail" alt="" src="'+esc(d.img)+'">':''
 }
 function mediaActions(d){
@@ -507,29 +566,54 @@ function mediaActions(d){
  if(d.video)controls='<a class="secondary" download="'+esc(d.video.name||'视频')+'" href="'+mediaUrl+'">下载原片</a>'
  else if(d.clip)controls=account?
   '<div class="playChoices"><button class="secondary" id="stream">播放云端原片</button><button id="bufferFilm" title="先下载整部视频到当前页面，再从本机播放">缓冲整片</button></div><div class="hint" id="playState" role="status"></div>':
-  '<span class="hint">登录后可播放已同步的视频。</span>'
+  '<button class="secondary" id="stream" aria-describedby="playState">播放视频</button><div class="hint" id="playState" role="status">点击后加载原片</div>'
  return link||controls?'<div class="mediaActions">'+controls+link+'</div>':''
 }
 let cleanupPlayer
 function stopPlayback(){
  cleanupPlayer?.()
  cleanupPlayer=null
- const video=$('#content video.detail')
- if(video){video.pause();video.removeAttribute('src');video.load()}
+ for(const video of all('#content video')){video.pause();video.removeAttribute('src');video.load()}
 }
 function detail(d,source,playNow=false){
+ const user=account
+ if(!d||d.deleted||!(d.demo?user&&!hidden&&demo.includes(d):items.includes(d)))return
+ const management=!user?'':`${d.demo?'':`<section id="publication" aria-label="公开范围" data-id="${esc(d.id)}" data-rev="${d.rev}">
+  <span class="visibility" id="visibilityStatus" role="status"></span>
+  <button id="setPublic" class="secondary" aria-describedby="visibilityHint" disabled>设为公开</button>
+  <p class="hint" id="visibilityHint"></p><button id="checkVisibility" hidden>重新核实</button>
+ </section>`}
+ <div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div>`
  show(`${player(d)}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2><p>${esc(d.body)}</p>
- ${mediaActions(d)}<div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div></div>`,isFilm(d))
+ ${mediaActions(d)}${management}</div>`,isFilm(d))
  window.journalMotion?.openFrom(source)
  const video=$('#content video.detail')
  if(video)detailCover(video,d.img,playNow)
- if($('#stream'))bindCloudPlayer(d,playNow&&!video)
+ if($('#stream')){
+  if(user)bindCloudPlayer(d,playNow&&!video)
+  else bindVisitorPlayer(d)
+ }
  if(playNow&&video)playRequested(video,text=>{
   if(!video.isConnected||!modal.open)return
   if(text)notice(text)
  },()=>{if(video.isConnected&&modal.open)notice('视频未能播放，请检查文件或作品链接。')})
- $('#edit').onclick=()=>edit(d.demo?{cat:d.cat}:d)
- if(!d.demo)$('#del').onclick=async()=>{if(confirm('确定删除这篇手记？下次同步也会删除云端副本。')){await write([{id:d.id,deleted:true,rev:Date.now()}]);modal.close();notice('手记已删除')}}
+ if(!user)return
+ $('#edit').onclick=()=>{if(activeOwner(user))edit(d.demo?{cat:d.cat}:d)}
+ if(d.demo)return
+ $('#setPublic').onclick=()=>setPublic(d,user)
+ $('#checkVisibility').onclick=()=>{if(activeOwner(user))plan(0)}
+ paintVisibility()
+ const del=$('#del')
+ del.onclick=async()=>{
+  if(!activeOwner(user)||!del.isConnected||del.disabled)return
+  if(!confirm('确定删除这篇手记？同步成功后才会删除云端副本并收回公开，已保存的副本无法收回。'))return
+  del.disabled=true
+  try{
+   await write([{id:d.id,deleted:true,rev:Math.max(Date.now(),d.rev+1)}],user)
+   if(!activeOwner(user)||!del.isConnected)return
+   modal.close();notice('已从本机删除，等待同步')
+  }catch(e){if(activeOwner(user)&&del.isConnected){del.disabled=false;error(e)}}
+ }
 }
 async function photo(file){
  const bmp=await createImageBitmap(file),canvas=document.createElement('canvas')
@@ -782,6 +866,8 @@ xiaoshi.onclick=()=>{
 }
 $('#create').onclick=()=>{if(!blocked())edit()}
 function edit(d={},{scene}={}){
+ const user=account
+ if(!user||d.id&&!items.some(row=>!row.deleted&&row.id===d.id&&row.rev===d.rev))return
  release()
  let img=d.img||'',video=d.video,clip=d.clip||'',duration=d.duration||0
  const film=isFilm(d)||tab===3
@@ -792,7 +878,9 @@ function edit(d={},{scene}={}){
   <button type="button" id="companionReset" ${travelerPosition.custom()?'':'hidden'}>恢复初始位置</button>
   <button type="button" id="nextPrompt" aria-describedby="sceneKind scenePrompt" autofocus>换一句</button>
  </div>`:''
- show(`<form class="pad" id="entry"><h2>${d.id?'编辑手记':'记录此刻'}</h2>
+ const warning=d.id?'修改已公开的内容，同步后将转为仅自己可见，需重新公开。同步前访客仍可能看到旧版。':'新内容仅自己可见。同步后，可在详情中设为公开。'
+ show(`<form class="pad" id="entry" autocomplete="off"><h2>${d.id?'编辑手记':'记录此刻'}</h2>
+ <p class="hint" id="editVisibility">${warning}</p>
  <div class="row kind"><button type="button" id="noteMode">图文手记</button><button type="button" id="filmMode">视频作品</button></div>
  <div id="filmTools">
  <label class="upload"><span id="pickText">＋ 选择本地视频</span><input id="movie" type="file" accept="video/*"></label>
@@ -808,8 +896,9 @@ function edit(d={},{scene}={}){
  <label>日期<input name="date" type="date" required value="${esc(d.date||today())}"></label></div>
  <input hidden name="custom" placeholder="分类名称" maxlength="18">
  <label>地点<input name="place" maxlength="80" placeholder="可选" value="${esc(d.place)}"></label>
- <div class="row"><button class="primary" id="save">保存手记</button><span class="hint">${account?'先存本机，联网自动同步':'登录后可自动同步'}</span></div></form>`)
+ <div class="row"><button class="primary" id="save">${d.id?'保存修改':'保存为私密'}</button><span class="hint">先存本机，联网自动同步</span></div></form>`)
  const f=$('#entry'),file=$('#photo'),save=$('#save')
+ const editing=()=>activeOwner(user)&&modal.open&&f.isConnected
  const movie=$('#movie'),screen=$('#screen'),tools=$('#filmTools'),link=f.elements.link
  const body=f.elements.body,defaultHint=body.placeholder
  let cue=0
@@ -848,26 +937,33 @@ function edit(d={},{scene}={}){
  updateVideo()
  $('#detach').onclick=()=>{movie.value='';video=undefined;clip='';duration=0;updateVideo()}
  movie.onchange=async()=>{
-  const input=movie.files[0];if(!input)return
+  const input=movie.files[0];if(!input||!editing())return
   const lock=[movie,save,file,$('#detach'),$('#remove'),$('#noteMode')]
   lock.forEach(b=>b.disabled=true)
   $('#pickText').textContent='正在读取视频…';$('.error').textContent=''
   try{
    const result=await frame(input)
-   if(!f.isConnected)return
+   if(!editing())return
    video=input;duration=result.seconds;clip=crypto.randomUUID()
    img=result.img;preview()
    if(!f.elements.title.value)f.elements.title.value=input.name.replace(/\.[^.]+$/,'').slice(0,80)
-  }catch(e){if(f.isConnected)error(e)}
-  finally{lock.forEach(b=>b.disabled=false);movie.value='';if(f.isConnected)updateVideo()}
+  }catch(e){if(editing())error(e)}
+  finally{lock.forEach(b=>b.disabled=false);movie.value='';if(editing())updateVideo()}
  }
  f.elements.cat.onchange=()=>{f.elements.custom.hidden=!!f.elements.cat.value;f.elements.custom.required=!f.elements.cat.value}
  function preview(){if(img)$('#preview').src=img;else $('#preview').removeAttribute('src');$('#remove').hidden=!img}
  preview();$('#remove').onclick=()=>{file.value='';img='';preview()}
- file.onchange=async()=>{if(!file.files.length)return;movie.disabled=save.disabled=file.disabled=true;try{const v=await photo(file.files[0]);if(f.isConnected){img=v;preview()}}catch{error(Error('无法读取，请选择 JPG、PNG 或 WebP 图片'))}finally{movie.disabled=save.disabled=file.disabled=false}}
+ file.onchange=async()=>{
+  if(!file.files.length||!editing())return
+  movie.disabled=save.disabled=file.disabled=true
+  try{const v=await photo(file.files[0]);if(editing()){img=v;preview()}}
+  catch{if(editing())error(Error('无法读取，请选择 JPG、PNG 或 WebP 图片'))}
+  finally{movie.disabled=save.disabled=file.disabled=false}
+ }
  f.onsubmit=async e=>{
   e.preventDefault()
-  if(save.disabled||!modal.open||!f.isConnected)return
+  if(save.disabled||!editing())return
+  if(d.id&&!items.some(row=>row.id===d.id&&row.rev===d.rev&&!row.deleted))return error(Error('版本已变化，请重新打开手记'))
   const val=k=>f.elements[k].value.trim(),c=val('cat')||val('custom')
   if(!val('title')||!c||c==='全部')return error(Error('请填写标题和有效分类'))
   const on=!tools.hidden
@@ -877,11 +973,11 @@ function edit(d={},{scene}={}){
   const pending=[save,$('#noteMode'),$('#filmMode'),movie,file]
   pending.forEach(b=>b.disabled=true)
   try{
-   await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}])
+   await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Math.max(Date.now(),(d.rev||0)+1)}],user)
    // Saving can finish after Escape, a session lock, or a different editor opening.
-   if(!modal.open||$('#entry')!==f||locked())return
+   if(!editing())return
    modal.close();go(on?3:0)
-   notice(account?'已保存，等待同步':'已保存到此浏览器')
+   notice(d.id?'已保存到本机，等待同步':'已保存为私密，等待同步')
    if(prompts&&!on)acknowledgeEntry()
   }catch(e){if(modal.open&&$('#entry')===f)error(e)}
   finally{pending.forEach(b=>b.disabled=false)}
@@ -894,11 +990,23 @@ function validate(d){
  if(!['title','body','place','date','cat','img'].every(k=>typeof d[k]==='string')||!d.title.trim()||!d.cat.trim()||!/^\d{4}-\d\d-\d\d$/.test(d.date)||(d.img&&!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.img)))throw Error('手记或图片格式无效')
  return {link:safeLink(d.link),clip:typeof d.clip==='string'?d.clip:'',duration:Number.isFinite(d.duration)?d.duration:0,id:d.id,rev:d.rev,title:d.title,body:d.body,place:d.place,cat:d.cat,date:d.date,img:d.img,liked:!!d.liked}
 }
+const backupUrls=new Set()
+function releaseBackup(url){URL.revokeObjectURL(url);backupUrls.delete(url)}
 function exportFile(){
+ if(locked())return
  const a=document.createElement('a')
- a.href=URL.createObjectURL(pack());a.download='拾美-'+today()+(items.some(d=>d.video)?'.shimei':'.json');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ const url=URL.createObjectURL(pack())
+ backupUrls.add(url)
+ a.href=url;a.download='拾美-'+today()+(items.some(d=>d.video)?'.shimei':'.json');a.click();setTimeout(()=>releaseBackup(url),60000)
+}
+$('#ownerLogin').onclick=()=>{
+ if(account)return
+ show(`<div class="pad"><h2>站主登录</h2>${loginPanel()}</div>`)
+ bindLogin()
 }
 $('#sync').onclick=()=>{
+ if(locked())return
+ const user=account
  show(`<div class="pad"><h2>拾美云同步</h2>${loginPanel()}<section id="backups"><h3>本机备份</h3><p>本机有 ${items.filter(d=>!d.deleted).length} 篇个人手记</p><p class="hint">备份包含本机已有的照片和原片，不含仅在云端的原片。示例不参与同步。</p>
  <div class="row"><button class="secondary" id="out">导出完整备份</button><button class="secondary" id="in">导入备份</button><input type="file" id="import" accept=".json,.shimei" hidden></div>
  <details><summary>旧版 GitHub 同步</summary><p class="hint">仅限站主。与私有仓库 happyxutao/shimei-journal 双向合并。新版登录后无需再输入令牌。仅在找回旧记录时使用，同一篇以最后修改为准，包括删除。仅同步文字、照片、封面与链接，不上传视频原片。同步内容会保留在 Git 历史中。</p>
@@ -906,11 +1014,16 @@ $('#sync').onclick=()=>{
  <label>访问令牌（仅本次使用）<input type="password" id="token" autocomplete="off" placeholder="github_pat_…"></label>
  <div class="row"><button class="primary" id="merge">立即同步</button><span class="hint" id="result"></span></div></details></section></div>`)
  bindLogin()
- if(locked()){$('#backups').remove();return}
- $('#out').onclick=exportFile;$('#in').onclick=()=>$('#import').click()
+ const backups=$('#backups')
+ const current=()=>activeOwner(user)&&modal.open&&backups.isConnected
+ $('#out').onclick=()=>{if(current())exportFile()};$('#in').onclick=()=>{if(current())$('#import').click()}
  $('#import').onchange=async e=>{
-  const file=e.target.files[0];if(!file)return
-  const rows=(await unpack(file)).filter(d=>!d.deleted&& !items.some(r=>r.id===d.id&&!r.deleted&&(r.rev>=d.rev&&!(d.video&&!r.video&&r.clip===d.clip))))
+  const file=e.target.files[0];if(!file||!current())return
+  let imported
+  try{imported=await unpack(file,user)}
+  catch{if(current())error(Error('备份格式无效或无法读取。'));return}
+  if(!current())return
+  const rows=imported.filter(d=>!d.deleted&& !items.some(r=>r.id===d.id&&!r.deleted&&(r.rev>=d.rev&&!(d.video&&!r.video&&r.clip===d.clip))))
   for(const d of rows){
    const old=items.find(r=>r.id===d.id)
    if(!old||old.deleted)continue
@@ -920,25 +1033,36 @@ $('#sync').onclick=()=>{
    }else if(old.video)d.id=crypto.randomUUID()
   }
   if(!rows.length)return error(Error('没有需要导入的记录'))
-  if(confirm('合并 '+rows.length+' 篇手记？将恢复已删除的条目，保留当前较新的版本。')){
-   await write(rows.map(d=>items.some(r=>r.id===d.id&&r.deleted)?{...d,rev:Date.now()}:d));modal.close();go(0);notice('备份已导入')
+  if(confirm('合并 '+rows.length+' 篇手记？将恢复已删除的条目，保留当前较新的版本。备份不包含公开设置。')){
+   try{await write(rows.map(d=>items.some(r=>r.id===d.id&&r.deleted)?{...d,rev:Date.now()}:d),user)}
+   catch(e){if(current())error(e);return}
+   if(!current())return
+   modal.close();go(0);notice('备份已导入')
   }
  }
  $('#merge').onclick=async()=>{
+  if(!current())return
   const field=$('#token'),key=field.value.trim(),b=$('#merge'),status=$('#result')
   if(!key.startsWith('github_pat_'))return error(Error('请使用仅授权私有手记仓库的细粒度令牌'))
   field.value='';b.disabled=true;$('#close').disabled=true;modal.oncancel=e=>e.preventDefault()
   $('.error').textContent='';status.textContent='正在核对云端…'
-  try{await syncData(key,status);modal.close();go(0);notice('同步完成')}catch(e){error(e);status.textContent=''}finally{b.disabled=false;$('#close').disabled=false;modal.oncancel=null}
+  try{
+   await syncData(key,status,user)
+   if(current()){modal.close();go(0);notice('同步完成')}
+  }catch(e){if(current()){error(e);status.textContent=''}}
+  finally{if(activeOwner(user)){b.disabled=false;$('#close').disabled=false;modal.oncancel=null}}
  }
 }
 modal.onclose=()=>{if(!modal.open){stopPlayback();release();$('#content').replaceChildren()}}
-async function syncData(token,status){
+async function syncData(token,status,user=account){
  async function request(path='',body){
+  requireOwner(user)
   const res=await fetch('https://api.github.com/repos/happyxutao/shimei-journal'+path,{
    headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'},cache:'no-store',redirect:'error',method:body?'PUT':'GET',body:body&&JSON.stringify(body),signal:AbortSignal.timeout(30000)})
   if(!res.ok)throw Error(res.status===409?'云端内容有变，请重试同步':'同步失败 ('+res.status+')，请检查私有仓库和令牌权限后重试')
-  return res.json()
+  const data=await res.json()
+  requireOwner(user)
+  return data
  }
  const repo=await request()
  if(repo.private!==true||repo.full_name!=='happyxutao/shimei-journal')throw Error('仓库非私有，已停止同步')
@@ -948,6 +1072,7 @@ async function syncData(token,status){
  const local=new Map(items.map(d=>[d.id,d])),ids=[...new Set([...remote.keys(),...local.keys()])]
  let n=0
  for(const id of ids){
+  requireOwner(user)
   const path='/contents/'+id+'.json',sha=remote.get(id),mine=local.get(id)
   status.textContent='同步中 '+(++n)+' / '+ids.length
   if(sha&&mine&&localStorage['sync-'+id]===sha+':'+mine.rev)continue
@@ -959,22 +1084,28 @@ async function syncData(token,status){
    if(!mine||theirs.rev>=mine.rev){
     if(mine?.video){
      if(mine.clip===theirs.clip)theirs.video=mine.video
-     else await write([{...mine,id:crypto.randomUUID(),title:mine.title+'（本机副本）',rev:Date.now()}])
+     else await write([{...mine,id:crypto.randomUUID(),title:mine.title+'（本机副本）',rev:Date.now()}],user)
     }
-    await write([theirs]);localStorage['sync-'+id]=sha+':'+theirs.rev;continue
+    await write([theirs],user)
+    requireOwner(user);localStorage['sync-'+id]=sha+':'+theirs.rev;continue
    }
   }
   const content=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(new Blob([JSON.stringify({...mine,video:undefined})]))})
   const pushed=await request(path,{message:'Update journal entry',sha,content})
-  localStorage['sync-'+id]=pushed.content.sha+':'+mine.rev
+  requireOwner(user);localStorage['sync-'+id]=pushed.content.sha+':'+mine.rev
  }
 }
 
 function frame(file){
+ requireOwner(account)
  return new Promise((ok,no)=>{
   const v=document.createElement('video'),url=URL.createObjectURL(file)
   const timer=setTimeout(fail,20000)
-  function clear(){clearTimeout(timer);v.onloadeddata=v.onseeked=v.onerror=null;v.removeAttribute('src');v.load();URL.revokeObjectURL(url)}
+  cleanupPlayer=fail
+  function clear(){
+   if(cleanupPlayer===fail)cleanupPlayer=null
+   clearTimeout(timer);v.onloadeddata=v.onseeked=v.onerror=null;v.removeAttribute('src');v.load();URL.revokeObjectURL(url)
+  }
   function fail(){clear();no(Error('当前浏览器无法解码这段视频，请尝试 H.264 MP4 或填写作品链接。'))}
   function capture(){
    try{
@@ -996,6 +1127,7 @@ function frame(file){
 }
 // Length-prefixed UTF-8 metadata followed by the unmodified video files.
 function pack(){
+ requireOwner(account)
  const files=[]
  const header=JSON.stringify(items.map(({video,...row})=>{
   if(video){
@@ -1008,11 +1140,16 @@ function pack(){
  const meta=new Blob([header])
  return new Blob(['SHM1'+String(meta.size).padStart(12,'0'),meta,...files],{type:'application/octet-stream'})
 }
-async function unpack(file){
+async function unpack(file,user=account){
+ requireOwner(user)
  const head=await file.slice(0,16).text()
- if(!head.startsWith('SHM1'))return JSON.parse(await file.text()).map(validate)
- let pos=16+Number(head.slice(4))
- const rows=JSON.parse(await file.slice(16,pos).text()).map(row=>{
+ requireOwner(user)
+ const withMedia=head.startsWith('SHM1')
+ let pos=withMedia?16+Number(head.slice(4)):0
+ const text=await (withMedia?file.slice(16,pos):file).text()
+ requireOwner(user)
+ if(!withMedia)return JSON.parse(text).map(validate)
+ const rows=JSON.parse(text).map(row=>{
   const d=validate(row),m=row.media
   if(m){
    if(!d.clip||!Number.isSafeInteger(m.size)||m.size<=0||pos+m.size>file.size)throw Error('视频备份不完整')

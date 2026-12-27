@@ -18,6 +18,7 @@ function clearExhibit(){
  reel.replaceChildren()
  $('.scenery').replaceChildren()
  $('.caption').replaceChildren()
+ $('.transport span').textContent=''
  currentCover=currentTheme=lastTab=undefined
  covers=[]
 }
@@ -237,17 +238,19 @@ exhibit.addEventListener('touchend',e=>{
 function drawExhibit(atlas,data){
  if(atlas)return
  const list=['',...categories()]
- if(!list.includes(cat))list.push(cat)
+ if(!list.includes(cat))cat=''
  const index=list.indexOf(cat)
+ // Visitors have only the themes in the current public feed, not a fixed index.
+ const tiles=list.map(c=>!c?0:names.includes(c)?names.indexOf(c)+1:-1)
  const images=list.map((c,i)=>{
-  const source=themes[i]?.[0]??data.find(d=>d.cat===c&&d.img)?.img??(c.includes('食')?5:10)
+  const source=themes[tiles[i]]?.[0]??data.find(d=>d.cat===c&&d.img)?.img??(c.includes('食')?5:10)
   return typeof source==='number'?previewArt(asset(source)):source
  })
  const rebuild=list.length!==covers.length||list.some((c,i)=>covers[i]?.name!==c||covers[i]?.img!==images[i])
  if(rebuild){
   covers=list.map((name,i)=>({name,img:images[i]}))
   reel.innerHTML=list.map((c,i)=>{
-   const preview=i<9?'<i class="foldArt tile'+i+'" aria-hidden="true"></i>':'<img loading="lazy" decoding="async" alt="" src="'+esc(images[i])+'">'
+   const preview=tiles[i]>=0?'<i class="foldArt tile'+tiles[i]+'" aria-hidden="true"></i>':'<img loading="lazy" decoding="async" alt="" src="'+esc(images[i])+'">'
    return '<button title="'+esc(c||'全部')+'">'+preview+'<span>'+esc(c||'全部')+'</span></button>'
   }).join('')
   all('#filters button').forEach((b,i)=>b.onclick=()=>chooseTheme(i))
@@ -255,7 +258,7 @@ function drawExhibit(atlas,data){
  const changed=currentTheme!==cat||lastTab!==tab
  if(!rebuild&&!changed&&currentCover===images[index])return
  const transition=changed&&currentTheme!==undefined&&motionOK()
- const theme=themes[index]||[null,'Personal Collection','属于我的一页。',cat.includes('食')?'light':'pan',cat.includes('食')?2:0]
+ const theme=themes[tiles[index]]||[null,'Collection','把散落在日子里的微光，拾成一册。',cat.includes('食')?'light':'pan',cat.includes('食')?2:0]
  const [,english,verse,fx,sound]=theme
  const track=all('#filters button')
  track.forEach((b,i)=>{
