@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN" data-release="88"><head>
+<html lang="zh-CN" data-release="94"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#061f29">
+<meta name="theme-color" content="#061e26">
 <link rel="icon" type="image/svg+xml" href="assets/shimei.svg">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://mhnstrsgqibhurehqrnl.supabase.co; media-src 'self' blob: https:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>拾美 · 生活美学手记</title><link rel="preload" as="image" href="assets/fjord-phone.webp" media="(max-width:770px)" fetchpriority="high"><link rel="preload" as="image" href="assets/fjord-wide.webp" media="(width > 770px)" fetchpriority="high"><link rel="preload" as="font" type="font/woff" href="fonts/ink80.woff" crossorigin><link rel="preload" as="font" type="font/woff" href="fonts/read80.woff" crossorigin><link rel="stylesheet" href="style.css?v=88"><link rel="stylesheet" href="gallery.css?v=88"><script defer src="app.js?v=88"></script><script defer src="gallery.js?v=80"></script><script defer src="motion.js?v=86"></script><script defer src="sound.js?v=72"></script><script defer src="cloud.js?v=87"></script></head>
+<title>拾美 · 生活美学手记</title><link rel="preload" as="image" href="assets/fjord-phone.webp" media="(max-width:770px)" fetchpriority="high"><link rel="preload" as="image" href="assets/fjord-wide.webp" media="(width > 770px)" fetchpriority="high"><link rel="preload" as="font" type="font/woff" href="fonts/ink80.woff" crossorigin><link rel="preload" as="font" type="font/woff" href="fonts/read80.woff" crossorigin><link rel="stylesheet" href="style.css?v=94"><link rel="stylesheet" href="gallery.css?v=90"><link rel="stylesheet" href="album.css?v=91"><script defer src="app.js?v=94"></script><script defer src="gallery.js?v=80"></script><script defer src="motion.js?v=94"></script><script defer src="album.js?v=91"></script><script defer src="sound.js?v=94"></script><script defer src="cloud.js?v=87"></script></head>
 <body>
 <header><div class="wrap top">
 <button id="brand" aria-label="拾美首页"><svg viewBox="0 0 44 40" width="40" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="29" cy="9" r="4" stroke="none"/><path d="M2 24 15 8l11 13m-6-7 4-5m0 15 9-9 9 9"/><path class="ripple" d="M3 29q7-4 17 0t20-1M10 34q5-2 12 0t11 0"/></svg>拾美</button>
@@ -21,22 +21,26 @@
 <div class="air" aria-hidden="true"><canvas id="weather"></canvas></div>
 <div class="wrap stage">
 <div id="verse"><div class="eyebrow"><span></span> A Journal of Beauty</div><h1></h1><p></p>
-<div class="coverActions"><button id="wander">随心翻阅 <i data-icon="shuffle"></i></button>
+<div class="coverActions"><button id="readJournal" type="button">阅读手记 <i data-icon="arrow"></i></button>
+<button id="wander" type="button" aria-haspopup="dialog" aria-controls="modal" hidden>随心翻阅 <i data-icon="book"></i></button>
 <button id="sound" hidden aria-pressed="false" aria-label="封面环境声">
 <span aria-hidden="true" class="wave"><i></i><i></i><i></i><i></i><i></i></span>
 <span id="soundName">听风</span></button></div></div>
-<button id="memory" hidden><img alt=""><span>手记回眸 <i data-icon="diagonal"></i></span><strong></strong></button>
 <div class="slides"><button aria-label="上一景" id="prev" data-icon="left"></button><button aria-label="下一景" id="next" data-icon="right"></button><button id="motionToggle" aria-label="暂停动态封面" hidden>
 <svg viewBox="0 0 40 40" width="100%" height="100%" fill="none" aria-hidden="true">
 <circle id="elapsed" cx="20" cy="20" r="19" pathLength="100" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 20 20)"/>
 <path class="pause" d="M17 15v10m6-10v10" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
 <path class="play" d="m16 13 11 7-11 7z" fill="currentColor"/>
 </svg></button><span id="counter"></span></div>
+<button type="button" id="xiaoshi" aria-label="打开此景陪写" aria-description="拖动或用方向键移动，按 Home 恢复初始位置" aria-haspopup="dialog" aria-controls="modal" hidden>
+ <span class="xiaoshi-stage" aria-hidden="true"><img alt="" draggable="false" src="assets/xiaoshi.webp?v=92" width="384" height="768" decoding="async" fetchpriority="low"><canvas></canvas></span>
+</button>
+<span id="xiaoshiThought" aria-hidden="true"></span>
 <div id="coverIndex"><span></span><div class="sceneLinks" role="group" aria-label="选择封面"></div></div><div id="mistLines" aria-label="留言轮播" role="list" aria-live="off"></div>
 <form id="quick" autocomplete="off"><i data-icon="pen"></i><input maxlength="22" placeholder="留一句话，随风飘过…" aria-label="留言，最多22字，自动保存"><button type="button" id="mistHistory" aria-label="留言历史" title="留言历史"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.7 7.45M3 5.8V11h5.2M12 7.5V12l3 2"/></svg></button><button type="submit" aria-label="发送留言" title="发送并保存留言" data-icon="arrow"></button></form>
 </div></section>
 <div class="wrap archive">
-<div class="heading"><h2 id="title"></h2><span id="count"></span><button id="cloudHint">本机保存</button><div id="views"><button aria-label="画廊视图" data-icon="grid"></button><button aria-label="时间线" data-icon="list"></button></div></div>
+<div class="heading"><h2 id="title" tabindex="-1"></h2><span id="count"></span><button id="cloudHint">本机保存</button><div id="views"><button aria-label="画廊视图" data-icon="grid"></button><button aria-label="时间线" data-icon="list"></button></div></div>
 <div id="query" hidden><input id="keyword" placeholder="搜索标题、文字、地点或分类…" type="search"><button id="closeSearch" data-icon="x" aria-label="关闭搜索"></button></div>
 <div id="exhibit" role="region" aria-label="主题展映" hidden>
 <div class="scenery" aria-hidden="true"></div>
@@ -45,8 +49,8 @@
 <div id="filters" role="group" aria-label="选择主题"></div>
 </div><div id="cards"></div>
 </div></main>
-<footer class="wrap"><span class="signature"><svg viewBox="0 0 44 40" width="40" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="29" cy="9" r="4" stroke="none"/><path d="M2 24 15 8l11 13m-6-7 4-5m0 15 9-9 9 9"/><path class="ripple" d="M3 29q7-4 17 0t20-1M10 34q5-2 12 0t11 0"/></svg>拾美 · 生活美学手记</span><button id="checkVersion">检查更新 · 8.8</button><button id="examples"></button></footer>
-<dialog id="modal"><div class="filmNav"><button id="filmBack" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>返回</button></div><div id="content"></div><button id="close" aria-label="关闭" data-icon="x"></button></dialog>
+<footer class="wrap"><span class="signature"><svg viewBox="0 0 44 40" width="40" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="29" cy="9" r="4" stroke="none"/><path d="M2 24 15 8l11 13m-6-7 4-5m0 15 9-9 9 9"/><path class="ripple" d="M3 29q7-4 17 0t20-1M10 34q5-2 12 0t11 0"/></svg>拾美 · 生活美学手记</span><button id="checkVersion">检查更新 · 9.4</button><button id="examples"></button></footer>
+<dialog id="modal"><div class="filmNav"><button id="filmBack" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span>返回</span></button></div><div id="content"></div><button id="close" aria-label="关闭" data-icon="x"></button></dialog>
 <button class="primary" id="newVersion" hidden>发现新版 · 点击更新</button>
 <div id="toast" role="status"></div>
 </body></html>

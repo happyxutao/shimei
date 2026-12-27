@@ -1,4 +1,4 @@
-// Motion is a progressive enhancement. No photos, fonts or account data are fetched here.
+// Progressive cover motion; the optional local 3D layer never handles journal data.
 ;(() => {
   const hero = document.querySelector('#hero')
   const toggle = document.querySelector('#motionToggle')
@@ -9,11 +9,78 @@
   const ease = 'cubic-bezier(.2,.76,.18,1)'
   const period = 18
   let muted = localStorage.getItem('shimei-quiet') === '1'
-  let visible = true, frameId = 0, last = 0, elapsed = 0
+  let visible = true, onPage = true, frameId = 0, last = 0, elapsed = 0
   let width = 0, height = 0, haze
   const enabled = () => !reduce.matches && !muted
-  const canRun = () => enabled() && visible && !document.hidden && !hero.hidden &&
+  const canRun = () => enabled() && onPage && visible && !document.hidden && !hero.hidden &&
     !modal.open && !quickText.matches(':focus') && !quickText.value.trim()
+
+  // Reserve the portrait in CSS. Neither loading nor a lost GPU context affects
+  // the button or the editor. Share the cover clock instead of running a second RAF.
+  const companion = (()=>{
+    if(!window.WebGL2RenderingContext || !window.IntersectionObserver ||
+       navigator.connection?.saveData || location.protocol==='file:')return
+    const button=document.querySelector('#xiaoshi')
+    const portrait=button.querySelector('canvas')
+    let idle=false, inView=false, started=false, disposed=false
+    let model, moving=false, resizeDue=true, rest=0
+    const present=()=>inView && !button.hidden && !disposed
+    function dispose(){
+      disposed=true
+      observer.disconnect()
+      button.classList.remove('ready')
+      model?.dispose()
+      model=null
+    }
+    async function load(){
+      if(started || !idle || !present() || !canRun())return
+      started=true
+      try{
+        const {createTraveler}=await import('./xiaoshi.bundle.js?v=92')
+        if(disposed)return
+        model=await createTraveler(portrait)
+        if(disposed){dispose();return}
+        model.play(button.classList.contains('saved') && canRun() ? 'Write journal' : 'Look around')
+        moving=true
+      }catch{dispose()}
+    }
+    const observer=new IntersectionObserver(entries=>{
+      inView=entries[entries.length-1].intersectionRatio>=.15
+      if(inView)load()
+    },{threshold:[0,.15]})
+    observer.observe(button)
+    portrait.addEventListener('webglcontextlost',dispose,{once:true})
+    addEventListener('pagehide',e=>{if(!e.persisted)dispose()})
+    addEventListener('load',()=>{
+      const begin=()=>{idle=true;load()}
+      if(window.requestIdleCallback)requestIdleCallback(begin,{timeout:1200})
+      else setTimeout(begin,120)
+    },{once:true})
+    return {
+      load,
+      resize(){resizeDue=true},
+      saved(){
+        if(!model || !present() || !canRun())return
+        model.play('Write journal')
+        moving=true
+      },
+      draw(delta){
+        if(!model || !present())return
+        try{
+          // Six seconds of movement per minute of active, visible cover time.
+          if(!moving && !resizeDue){
+            rest+=Math.min(delta,.1)
+            if(rest<54)return
+            model.play('Look around')
+          }
+          moving=model.draw(delta,resizeDue)
+          if(!moving)rest=0
+          resizeDue=false
+          if(!button.classList.contains('ready'))button.classList.add('ready')
+        }catch{dispose()}
+      }
+    }
+  })()
 
   function animate(el, frames, duration, delay = 0) {
     if (!el?.animate || !enabled()) return
@@ -44,6 +111,7 @@
     return tile
   }
   function resize() {
+    companion?.resize()
     width=hero.clientWidth
     height=hero.clientHeight
     const ratio=Math.min(devicePixelRatio||1, 1400/Math.max(width,1), 1.8)
@@ -56,7 +124,7 @@
   // Reflect the camera crop used by object-fit:cover, including the phone focal point.
   function camera(aspect) {
     const w=Math.max(width,height*aspect), h=w/aspect
-    const focus=width<=770 ? .64 : width<=920 ? .53 : .5
+    const focus=width<=770 ? .675 : width<=990 ? .62 : .5
     return {w,h,x:(width-w)*focus,y:(height-h)/2}
   }
   function mist(t, mountain) {
@@ -207,9 +275,11 @@
     if(!canRun()){last=0;return}
     if(!last)last=now
     if(now-last>=1000/30-1){
-      elapsed+=Math.min((now-last)/1000,.1)
+      const delta=(now-last)/1000
+      companion?.draw(delta)
+      elapsed+=Math.min(delta,.1)
       last=now
-      if(elapsed>=period)scene(slide+1)
+      if(elapsed>=period)scene(slide+1,'auto')
       else draw()
     }
     if(!frameId)frameId=requestAnimationFrame(tick)
@@ -217,6 +287,7 @@
   function watch() {
     const play=canRun()
     syncSea(play)
+    if(play)companion?.load()
     if(play && !frameId) {
       if(!width||!height)resize()
       last=0
@@ -246,6 +317,8 @@
   if(reduce.addEventListener)reduce.addEventListener('change',setMode)
   else reduce.addListener(setMode)
   document.addEventListener('visibilitychange',watch)
+  addEventListener('pagehide',()=>{onPage=false;watch()})
+  addEventListener('pageshow',()=>{onPage=true;watch()})
   for(const evt of ['focus','blur','input'])quickText.addEventListener(evt,watch)
   const watcher = new MutationObserver(watch)
   watcher.observe(modal,{attributes:true,attributeFilter:['open']})
@@ -430,7 +503,7 @@
     animate(modal.querySelector('.pad'),[{opacity:0},{opacity:1}],240,105)
   }
   modal.addEventListener('close',()=>{if(!modal.open){panel?.cancel();resetOrigin()}})
-  window.journalMotion={beforeScene,afterScene,revealCards,favorite,openFrom,openPanel}
+  window.journalMotion={beforeScene,afterScene,revealCards,favorite,openFrom,openPanel,journalSaved:()=>companion?.saved()}
   resize()
   setMode()
   verse(1)

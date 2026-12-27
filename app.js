@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const paths={
  diagonal:'M5 19 19 5M6 5h13v13',arrow:'M4 12h16m-7-7 7 7-7 7',
- shuffle:'M3 6h2c6 0 7 12 13 12h3m-3 3 3-3-3-3M3 18h2c2 0 3-1 5-4m4-6c1-1 2-2 4-2h3m-3-3 3 3-3 3',
+ book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
  pen:'M15 5l4 4M3 21l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16z',
  camera:'M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
  movie:'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2M16 10l6-4v12l-6-4',
@@ -40,7 +40,7 @@ document.addEventListener('error',event=>{
  if(!(img instanceof HTMLImageElement)||!img.getAttribute('src')?.startsWith('assets/'))return
  const small=img.getAttribute('src').match(/^assets\/v80\/(?:view|memory)(\d+)\.webp$/)
  if(small){img.src=asset(small[1]);return}
- const card=img.closest('.photo,.atlas,#memory,#filters,.scenery')
+ const card=img.closest('.photo,.atlas,#filters,.scenery')
  if(!card)return
  img.hidden=true
  if(card.classList.contains('photo')&&!card.querySelector('.offlineLabel')){
@@ -52,7 +52,7 @@ document.addEventListener('error',event=>{
 },true)
 document.addEventListener('load',event=>{
  const img=event.target
- if(!(img instanceof HTMLImageElement)||!img.hidden||!img.closest('.photo,.atlas,#memory,#filters,.scenery'))return
+ if(!(img instanceof HTMLImageElement)||!img.hidden||!img.closest('.photo,.atlas,#filters,.scenery'))return
  img.hidden=false
  img.parentElement.querySelector('.offlineLabel')?.remove()
 },true)
@@ -114,7 +114,7 @@ const sceneLinks=scenes.map((sceneInfo,index)=>{
  $('#coverIndex .sceneLinks').append(b)
  return b
 })
-function scene(n){
+function scene(n,source='manual'){
  const direction=Math.sign(n-slide)
  window.journalMotion?.beforeScene()
  slide=(n+scenes.length)%scenes.length
@@ -125,32 +125,20 @@ function scene(n){
  $('#coverIndex span').textContent=scenes[slide][3]
  sceneLinks.forEach((b,i)=>b.setAttribute('aria-current',String(i===slide)))
  window.journalMotion?.afterScene(direction)
+ if(source==='manual')thoughts.queue('scene',800)
+ else if(source==='auto')thoughts.hide()
 }
-scene(0);$('#prev').onclick=()=>scene(slide-1);$('#next').onclick=()=>scene(slide+1)
-const smallScreen=matchMedia('(max-width:1080px)')
-smallScreen.addEventListener('change',()=>render())
+scene(0,'initial');$('#prev').onclick=()=>scene(slide-1);$('#next').onclick=()=>scene(slide+1)
 function pickMemory(data){
  const collection=data.some(d=>!d.demo)?data.filter(d=>!d.demo):data
- const pictures=collection.filter(d=>d.img)
- const featured=pictures.length?pictures[(new Date().getDate()+1)%pictures.length]:null
- const card=$('#memory')
- card.hidden=!featured||smallScreen.matches
- if(card.hidden){
-  $('#memory strong').textContent=''
-  $('#memory img').removeAttribute('src')
-  delete card.dataset.record
-  card.onclick=null
- }else{
-  if(card.dataset.record!==featured.id+':'+featured.rev){
-   card.dataset.record=featured.id+':'+featured.rev
-   $('#memory img').fetchPriority='low'
-   $('#memory img').src=featured.demo?previewArt(featured.img).replace('/view','/memory'):featured.img
-   $('#memory strong').textContent=featured.title
-  }
-  card.onclick=()=>detail(featured,card)
- }
  $('#wander').hidden=!collection.length
- $('#wander').onclick=()=>detail(collection[Math.floor(Math.random()*collection.length)])
+ $('#wander').onclick=()=>{if(!blocked())window.journalAlbum?.open(collection)}
+}
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+const coverPaused=()=>reducedMotion.matches||document.documentElement.classList.contains('quiet')
+$('#readJournal').onclick=()=>{
+ $('.archive').scrollIntoView({block:'start',behavior:coverPaused()?'auto':'smooth'})
+ $('#title').focus({preventScroll:true})
 }
 const quickText=$('#quick input')
 const mist=(()=>{
@@ -216,12 +204,13 @@ const mist=(()=>{
    sessionStorage.removeItem(key)
   }finally{migrating=false}
  }
- const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ const hero=$('#hero')
+ const paused=()=>document.hidden||hero.hidden||coverPaused()
  function display(end){
   const n=queue.length, count=Math.min(3,n)
   if(!n)return
   const previous=new Map(Array.from(box.children,node=>[node.dataset.index,node]))
-  const before=new Map(Array.from(box.children,node=>{
+  const before=paused()?null:new Map(Array.from(box.children,node=>{
    const s=getComputedStyle(node)
    return [node,{top:node.getBoundingClientRect().top,opacity:s.opacity,filter:s.filter,scale:s.scale}]
   }))
@@ -244,7 +233,7 @@ const mist=(()=>{
   }
   rows.forEach(node=>{
    node.getAnimations().forEach(m=>m.cancel())
-   if(reduced.matches)return
+   if(!before)return
    const prev=before.get(node)
    const fresh=!prev||(+prev.opacity<.05&&node===rows.at(-1))
    const y=fresh?10:prev.top-node.getBoundingClientRect().top
@@ -255,15 +244,18 @@ const mist=(()=>{
  }
  function play(){
   clearTimeout(clock)
-  if(!queue.length||document.hidden)return
+  if(paused()){
+   // A pause during the outgoing fade must not leave the first line invisible.
+   for(const node of box.children)node.getAnimations().forEach(m=>m.cancel())
+   return
+  }
+  if(queue.length<2)return
   clock=setTimeout(()=>{
-   if(box.children.length&&!reduced.matches){
-    box.firstElementChild.animate([{}, {opacity:0,filter:'blur(6px)',transform:'translateY(-8px)'}],{duration:850,fill:'forwards'})
-   }
+   box.firstElementChild?.animate([{}, {opacity:0,filter:'blur(6px)',transform:'translateY(-8px)'}],{duration:850,fill:'forwards'})
    clock=setTimeout(()=>{
     display(next)
     play()
-   },reduced.matches?0:850)
+   },850)
   },4200)
  }
  quickText.addEventListener('compositionstart',()=>composing=true)
@@ -283,10 +275,11 @@ const mist=(()=>{
   }catch(e){error(e)}finally{saving=false}
  }
  window.addEventListener('resize',()=>{box.style.minHeight=''})
- document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden&&queue.length)display((next+queue.length-1)%queue.length)
-  play()
- })
+ document.addEventListener('visibilitychange',play)
+ reducedMotion.addEventListener?.('change',play)
+ const playback=new MutationObserver(play)
+ playback.observe(document.documentElement,{attributes:true,attributeFilter:['class']})
+ playback.observe(hero,{attributes:true,attributeFilter:['hidden']})
  return {set,syncRows,reset,migrate}
 })()
 const demo=[
@@ -303,6 +296,7 @@ const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 function notice(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',3300)}
 function show(html,film=false){
+ window.journalAlbum?.reset()
  modal.classList.toggle("filmView",film)
  const swapping=modal.open
  stopPlayback()
@@ -363,6 +357,7 @@ const nearPhotos=window.IntersectionObserver&&new IntersectionObserver(changes=>
  }
 },{rootMargin:'180px 0px'})
 function render(){
+ window.journalAlbum?.refresh()
  nearPhotos?.disconnect()
  filmPreviews.reset()
  const previousView=cards.dataset.view
@@ -371,15 +366,20 @@ function render(){
  function reveal(){
   window.journalMotion?.revealCards(previousView!==view)
  }
- if(locked()){
+ xiaoshi.hidden=locked()
+ if(xiaoshi.hidden){
+  resetCompanion()
+  $('#wander').hidden=true;$('#wander').onclick=null
   cards.innerHTML='<div class="empty">已退出登录，手记保留在此浏览器。<br><button class="primary">登录拾美</button></div>'
   $('.empty button').onclick=()=>$('#sync').click()
-  $('#count').textContent='';clearExhibit();$('#hero').hidden=true;$('#memory').hidden=true;$('#memory img').removeAttribute('src');delete $('#memory').dataset.record;$('#memory strong').textContent='';$('#title').textContent='私人手记';return
+  $('#count').textContent='';clearExhibit();$('#hero').hidden=true;$('#title').textContent='私人手记';return
  }
  const atlas=tab===1
  const data=[...items.filter(d=>!d.deleted),...hidden?[]:demo].sort((a,b)=>Number(!!a.demo)-Number(!!b.demo)||b.date.localeCompare(a.date)||(b.rev||0)-(a.rev||0))
  if(tab===0)pickMemory(data)
- const filtered=data.filter(d=>(tab!==3||isFilm(d))&&(tab!==2||like(d))&&(!cat||cat===d.cat)&&[d.title,d.body,d.cat,d.place].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
+ const keyword=query.value.trim().toLowerCase()
+ const filtered=data.filter(d=>(tab!==3||isFilm(d))&&(tab!==2||like(d))&&(!cat||cat===d.cat)&&
+  (!keyword||[d.title,d.body,d.cat,d.place].join(' ').toLowerCase().includes(keyword)))
  all('nav button').forEach((b,i)=>{b.classList.toggle('active',i===tab);b.setAttribute('aria-current',i===tab?'page':'false')})
  $('#title').textContent=['美学手记','美学图鉴','我的收藏','视频作品'][tab]
  $('#count').textContent=atlas?categories().length+' 类':filtered.length+(tab===3?' 部':' 篇')
@@ -394,8 +394,11 @@ function render(){
   cards.innerHTML=categories().map((c,i)=>`<button class="atlas" data-id="category-${esc(c)}"><img loading="lazy" decoding="async" src="${esc(previewArt(data.find(d=>d.cat===c&&d.img)?.img||asset([0,5,4,6,13,1,15,16][i%8])))}" alt=""><h3>${esc(c)}</h3><span>${esc(Object.hasOwn(cats,c)?cats[c]:'我的分类')}</span><small>${data.filter(d=>d.cat===c).length} 篇手记 →</small></button>`).join('')
   all('.atlas').forEach(b=>b.onclick=()=>{go(0,b.querySelector('h3').textContent);$('.heading').scrollIntoView()});reveal();return
  }
+ // Only restore keyboard focus if the user is still at a heart when the list is rebuilt.
+ const focused=previousView===view?cards.querySelector('.heart:focus-visible')?.closest('article'):null
+ const nextId=focused?.nextElementSibling?.dataset.id
  cards.innerHTML=filtered.map((d,i)=>{
-  const film=isFilm(d)
+  const film=isFilm(d),liked=!!like(d)
   const tag=film?'div':'button'
   const name=esc(d.title)
   const photo=film?'button':'div'
@@ -403,7 +406,7 @@ function render(){
  <div><${film?'button':'div'} class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':''}<time>${esc(d.date.replaceAll('-','.'))}</time></${film?'button':'div'}>
  <h3>${film?'<button class="editFilm" title="编辑作品">'+name+'</button>':name}</h3>
  ${film?'<button class="snippet">'+esc(d.body||d.place||'查看作品详情')+'</button>':'<p class="snippet">'+esc(d.body||d.place)+'</p>'}</div></${tag}>
- <button class="heart ${like(d)?'liked':''}" aria-label="${like(d)?'取消收藏':'收藏'}${esc(d.title)}">${icon('heart')}</button></article>`}).join('')
+ <button class="heart ${liked?'liked':''}" aria-pressed="${liked}" aria-label="收藏${name}" title="${liked?'取消收藏':'收藏'}">${icon('heart')}</button></article>`}).join('')
  if(!filtered.length){cards.innerHTML=`<div class="empty">${query.value?'没有找到相关手记':tab===3?'把镜头里的故事，收进你的作品集。':tab===2?'点亮手记上的爱心，在这里重温喜欢的瞬间。':'这里还没有手记，记下今天遇见的美吧。'}<br><button class="secondary">${query.value?'清空搜索':tab===3?'添加视频':'写一篇手记'}</button></div>`;$('.empty button').onclick=()=>query.value?go(tab,cat):edit(cat?{cat}:{})}
  if(!line)arrangeStories()
  all('article').forEach((a,i)=>{
@@ -431,6 +434,11 @@ function render(){
    if(adding)window.journalMotion?.favorite(d.id)
   }
  })
+ if(focused){
+  const heart=id=>id&&cards.querySelector('article[data-id="'+CSS.escape(id)+'"] .heart')
+  const target=heart(focused.dataset.id)||heart(nextId)||$('#title')
+  target.focus()
+ }
  reveal()
 }
 function go(n,c=''){window.scrollTo(0,0);tab=n;cat=c;query.value='';$('#query').hidden=true;render()}
@@ -534,11 +542,256 @@ async function photo(file){
  }
  throw Error('照片过大，请换一张')
 }
+// These cues belong to one opening of the editor, never to the saved record.
+const scenePrompts=[
+ [
+  ['风停了，水面多出了什么？','风停了，水面上……'],
+  ['朝山那边喊一声，你想听见谁的回音？','山那边传来……'],
+  ['小船要走了，你想带上今天的哪件小事？','上船前，我想带走……']
+ ],[
+  ['浪退了，沙上还亮着什么？','潮水退去，沙上还亮着……'],
+  ['两道浪之间，你听见了什么？','两道浪之间，我听见……'],
+  ['捡到一枚贝壳，你会把它放进谁的口袋？','这枚贝壳，我想留给……']
+ ],[
+  ['天暗下来，哪扇窗先亮了？','第一盏灯亮在……'],
+  ['晚风翻过山，吹响了你身边的什么？','晚风吹响了……'],
+  ['今天有哪件事，想留在山的那一边？','今天，我想把它留在山那边……']
+ ]
+]
+const xiaoshi=$('#xiaoshi')
+// Decorative thoughts are drawn only from the cover, never from a saved entry.
+const thoughts=(()=>{
+ const layer=$('#xiaoshiThought'),stage=xiaoshi.closest('.stage'),hero=$('#hero')
+ const lines=[
+  ['船影晃了一下。','这儿能看见船尾。'],
+  ['又一排白浪。','鞋尖差点湿了。'],
+  ['山那边亮了一盏灯。','这儿风小些。']
+ ]
+ let timer,nextDrop=0
+ const visible=()=>layer.classList.contains('visible')
+ const allowed=()=>!document.hidden&&!hero.hidden&&!xiaoshi.hidden&&!modal.open&&
+  !xiaoshi.classList.contains('dragging')&&!quickText.matches(':focus,:not(:placeholder-shown)')
+ function hide(){
+  clearTimeout(timer)
+  layer.classList.remove('visible')
+  layer.textContent=''
+ }
+ function fit(){
+  const frame=xiaoshi.getBoundingClientRect(),cover=hero.getBoundingClientRect(),origin=stage.getBoundingClientRect()
+  const cx=frame.left+frame.width/2,head=frame.top+frame.height*.05
+  const top=Math.max(0,$('header').getBoundingClientRect().bottom,cover.top)+4
+  const bottom=Math.min(innerHeight,cover.bottom)-5
+  if(!frame.width||head<top||head>bottom)return false
+  const blocks=all('#verse .eyebrow,#verse h1,#verse p,.coverActions button,.slides,#coverIndex,#quick,#mistLines,#toast,#newVersion')
+   .map(el=>el.getBoundingClientRect()).filter(r=>r.width&&r.height)
+  const inward=cx<cover.left+cover.width/2
+  // Aim over the head first. A narrow phone can fit two lines beside the head instead.
+  const widths=['',`calc(28px + ${Math.ceil(layer.textContent.length/2)}em)`]
+  for(const width of widths){
+   layer.style.width=width
+   const w=layer.offsetWidth,h=layer.offsetHeight
+   if(h>60)continue
+   for(const side of [false,true])for(const right of [inward,!inward]){
+    const offset=side?frame.height*.15+18:-2
+    const x=cx+(right?offset:-offset-w),y=side?Math.max(top,head-7):head-18-h
+    if(x<cover.left+6||x+w>cover.right-6||y<top||y+h>bottom)continue
+    if(blocks.some(r=>x<r.right+4&&x+w>r.left-4&&y<r.bottom+4&&y+h>r.top-4))continue
+    layer.classList.toggle('right',right)
+    layer.classList.toggle('side',side)
+    layer.style.left=(x-origin.left)+'px';layer.style.top=(y-origin.top)+'px'
+    return true
+   }
+  }
+  return false
+ }
+ function queue(kind,delay){
+  hide()
+  if(!allowed()||kind==='drop'&&performance.now()<nextDrop)return
+  timer=setTimeout(()=>{
+   if(!allowed())return
+   layer.textContent=kind==='saved'?'记下了':lines[slide][kind==='drop'?1:0]
+   if(!fit()){hide();return}
+   layer.classList.add('visible')
+   if(kind==='drop')nextDrop=performance.now()+10000
+   timer=setTimeout(hide,kind==='saved'?1800:3000)
+  },delay)
+ }
+ for(const event of ['focus','input'])quickText.addEventListener(event,hide)
+ return {queue,hide,visible,reflow(){if(visible()&&(!allowed()||!fit()))hide()}}
+})()
+// Keep the original CSS docking spot until the first real drag. Store a fraction
+// of the usable cover, not a viewport coordinate or a journal field.
+const travelerPosition=(()=>{
+ const stage=xiaoshi.closest('.stage'),hero=$('#hero')
+ // Bind to the button rather than the hero so the rest of the scenery stays swipeable.
+ const clamp=(n,max)=>Math.max(0,Math.min(n,max))
+ const storageKey=()=>`shimei-companion-v94-${phoneCover.matches?'phone':'wide'}`
+ let drag=null,ignoreUntil=0,frame=0,position=null,landingTimer,firstVisit=true
+ function remember(value){
+  position=value
+  try{if(value)localStorage.setItem(storageKey(),JSON.stringify(value));else localStorage.removeItem(storageKey())}catch{}
+ }
+ function clear(){
+  xiaoshi.classList.remove('placed')
+  xiaoshi.style.removeProperty('left');xiaoshi.style.removeProperty('top')
+ }
+ function stopLanding(){
+  clearTimeout(landingTimer)
+  xiaoshi.classList.remove('landing')
+  xiaoshi.style.removeProperty('--tilt')
+ }
+ function cancel(){end(null,true);stopLanding();thoughts.hide()}
+ function reset(){cancel();remember(null);clear()}
+ function area(){
+  const a=stage.getBoundingClientRect(),b=xiaoshi.getBoundingClientRect(),h=hero.getBoundingClientRect()
+  const top=Math.max(h.top+6,$('header').getBoundingClientRect().bottom+4)
+  if(!b.width||!h.height||h.width<b.width+12||h.bottom-top<b.height+6)return null
+  return {a,b,left:h.left+6,top,w:h.width-b.width-12,h:h.bottom-top-b.height-6}
+ }
+ function place(zone,x,y,drop=false){
+  const {a,b,left,top,w,h}=zone
+  x=clamp(x,w);y=clamp(y,h)
+  if(drop){
+   // If a control lies beneath the target, settle by its nearest free edge.
+   const blocks=all('#hero .coverActions,#quick,.slides,#coverIndex,#mistLines').map(el=>el.getBoundingClientRect())
+    .filter(r=>r.width&&r.height).map(r=>({l:r.left-left-b.width-5,r:r.right-left+5,t:r.top-top-b.height-5,b:r.bottom-top+5}))
+   const xs=[x,0,w],ys=[y,0,h]
+   for(const r of blocks){xs.push(clamp(r.l,w),clamp(r.r,w));ys.push(clamp(r.t,h),clamp(r.b,h))}
+   let best=Infinity,bx=x,by=y
+   for(const u of xs)for(const v of ys){
+    const distance=(u-x)**2+(v-y)**2
+    if(distance<best&&!blocks.some(r=>u>r.l&&u<r.r&&v>r.t&&v<r.b)){best=distance;bx=u;by=v}
+   }
+   if(!Number.isFinite(best)){clear();return null}
+   x=bx;y=by
+  }
+  xiaoshi.classList.add('placed')
+  xiaoshi.style.left=(left+x-a.left)+'px';xiaoshi.style.top=(top+y-a.top)+'px'
+  return [x/(w||1),y/(h||1)]
+ }
+ function layout(){
+  frame=0
+  if(drag||hero.hidden||xiaoshi.hidden)return
+  if(position){
+   const zone=area()
+   if(zone)place(zone,position[0]*zone.w,position[1]*zone.h,true)
+  }
+  thoughts.reflow()
+ }
+ function schedule(){if(!frame&&(position||thoughts.visible()))frame=requestAnimationFrame(layout)}
+ function restore(){
+  position=null;clear()
+  try{
+   const v=JSON.parse(localStorage.getItem(storageKey()))
+   if(Array.isArray(v)&&v.length===2&&v.every(n=>Number.isFinite(n)&&n>=0&&n<=1))position=v
+  }catch{}
+  schedule()
+ }
+ function end(e,cancelled){
+  if(!drag||(e&&e.pointerId!==drag.id))return
+  const last=drag;drag=null
+  if(xiaoshi.hasPointerCapture?.(last.id))xiaoshi.releasePointerCapture(last.id)
+  if(cancelled||last.moved)ignoreUntil=cancelled?Infinity:performance.now()+550
+  if(!last.moved)return
+  // Finish all geometry reads before switching from lift to the landing transition.
+  const zone=!cancelled&&e&&area()
+  const drop=zone&&place(zone,e.clientX-last.dx-zone.left,e.clientY-last.dy-zone.top,true)
+  xiaoshi.classList.remove('dragging')
+  xiaoshi.style.removeProperty('--tilt')
+  if(drop){
+   remember(drop)
+   if(!coverPaused()){
+    xiaoshi.classList.add('landing')
+    landingTimer=setTimeout(stopLanding,220)
+   }
+   thoughts.queue('drop',220)
+  }else if(position)layout();else clear()
+ }
+ xiaoshi.addEventListener('pointerdown',e=>{
+  if(drag||e.button!==0||e.isPrimary===false||modal.open||hero.hidden||xiaoshi.hidden)return
+  ignoreUntil=0
+  const zone=area();if(!zone)return
+  stopLanding();thoughts.hide()
+  drag={zone,id:e.pointerId,x:e.clientX,y:e.clientY,dx:e.clientX-zone.b.left,dy:e.clientY-zone.b.top,moved:false}
+  xiaoshi.setPointerCapture?.(e.pointerId)
+ })
+ xiaoshi.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  const dx=e.clientX-drag.x
+  if(!drag.moved){
+   if(Math.hypot(dx,e.clientY-drag.y)<6)return
+   drag.moved=true;xiaoshi.classList.add('dragging')
+  }
+  if(dx&&!coverPaused())xiaoshi.style.setProperty('--tilt',dx>0?'4deg':'-4deg')
+  drag.x=e.clientX
+  const zone=drag.zone
+  place(zone,e.clientX-drag.dx-zone.left,e.clientY-drag.dy-zone.top)
+ })
+ xiaoshi.addEventListener('pointerup',e=>end(e,false))
+ for(const evt of ['pointercancel','lostpointercapture'])xiaoshi.addEventListener(evt,e=>end(e,true))
+ xiaoshi.addEventListener('click',e=>{
+  if(e.detail&&performance.now()<ignoreUntil){e.preventDefault();e.stopImmediatePropagation()}
+ },true)
+ xiaoshi.addEventListener('keydown',e=>{
+  if(e.key==='Home'){e.preventDefault();reset();return}
+  const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
+  if(!step||drag||e.ctrlKey||e.metaKey||e.altKey)return
+  const zone=area();if(!zone)return
+  e.preventDefault();stopLanding();thoughts.hide()
+  const amount=e.shiftKey?36:12
+  remember(place(zone,zone.b.left-zone.left+step[0]*amount,zone.b.top-zone.top+step[1]*amount,true))
+ })
+ addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){e.preventDefault();cancel()}})
+ xiaoshi.addEventListener('blur',()=>{if(drag)cancel()})
+ addEventListener('blur',cancel)
+ addEventListener('pagehide',cancel)
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()})
+ addEventListener('resize',()=>{end(null,true);schedule()})
+ phoneCover.addEventListener?.('change',()=>{cancel();restore()})
+ if(window.ResizeObserver){
+  const observer=new ResizeObserver(schedule)
+  for(const el of [stage,xiaoshi,$('header'),$('.slides'),$('#verse'),$('.coverActions'),$('#mistLines'),$('#xiaoshiThought')])observer.observe(el)
+ }
+ const visibility=new MutationObserver(()=>{
+  if(hero.hidden||xiaoshi.hidden||modal.open){cancel();return}
+  schedule()
+  if(firstVisit){firstVisit=false;thoughts.queue('scene',1200)}
+ })
+ for(const el of [hero,xiaoshi])visibility.observe(el,{attributes:true,attributeFilter:['hidden']})
+ visibility.observe(modal,{attributes:true,attributeFilter:['open']})
+ restore()
+ return {reset,custom:()=>!!position}
+})()
+let companionTimer
+function resetCompanion(){
+ clearTimeout(companionTimer)
+ xiaoshi.classList.remove('saved')
+}
+function acknowledgeEntry(){
+ xiaoshi.classList.add('saved')
+ window.journalMotion?.journalSaved()
+ thoughts.queue('saved',0)
+ companionTimer=setTimeout(resetCompanion,4000)
+}
+xiaoshi.onclick=()=>{
+ if(blocked()||xiaoshi.hidden||$('#hero').hidden||modal.open)return
+ resetCompanion()
+ // Give showModal a return target even in browsers that don't focus on tap.
+ xiaoshi.focus({preventScroll:true})
+ edit({},{scene:slide})
+}
 $('#create').onclick=()=>{if(!blocked())edit()}
-function edit(d={}){
+function edit(d={},{scene}={}){
  release()
  let img=d.img||'',video=d.video,clip=d.clip||'',duration=d.duration||0
  const film=isFilm(d)||tab===3
+ const prompts=scenePrompts[scene]
+ const card=prompts?`<div id="sceneCard" role="group" aria-label="此景陪写">
+  <span id="sceneKind">拾光</span>
+  <p id="scenePrompt" aria-live="polite" aria-atomic="true">${prompts[0][0]}</p>
+  <button type="button" id="companionReset" ${travelerPosition.custom()?'':'hidden'}>恢复初始位置</button>
+  <button type="button" id="nextPrompt" aria-describedby="sceneKind scenePrompt" autofocus>换一句</button>
+ </div>`:''
  show(`<form class="pad" id="entry"><h2>${d.id?'编辑手记':'记录此刻'}</h2>
  <div class="row kind"><button type="button" id="noteMode">图文手记</button><button type="button" id="filmMode">视频作品</button></div>
  <div id="filmTools">
@@ -548,6 +801,7 @@ function edit(d={}){
  <label>作品链接<input name="link" type="url" maxlength="4096" value="${esc(d.link)}" placeholder="https://… 视频直链或发布页"></label>
  <p class="hint">可添加文件或链接。登录后自动同步不超过 50 MB 的原片。较大文件请填写作品链接。</p></div>
  <label class="upload"><img id="preview" alt=""><span id="coverText">＋ 添加一张照片（可选）</span><input id="photo" type="file" accept="image/*"></label><button class="hint" id="remove" type="button">移除照片</button>
+ ${card}
  <label>标题<input name="title" maxlength="80" required placeholder="给这个瞬间取个名字" value="${esc(d.title)}"></label>
  <label>随记<textarea name="body" rows="3" maxlength="12000" placeholder="什么让你停下了脚步？">${esc(d.body)}</textarea></label>
  <div class="row"><label>美学分类<select name="cat">${categories().map(c=>`<option ${c===(d.cat||cat)?'selected':''}>${esc(c)}</option>`).join('')}<option value="">＋ 自定义分类</option></select></label>
@@ -557,7 +811,28 @@ function edit(d={}){
  <div class="row"><button class="primary" id="save">保存手记</button><span class="hint">${account?'先存本机，联网自动同步':'登录后可自动同步'}</span></div></form>`)
  const f=$('#entry'),file=$('#photo'),save=$('#save')
  const movie=$('#movie'),screen=$('#screen'),tools=$('#filmTools'),link=f.elements.link
+ const body=f.elements.body,defaultHint=body.placeholder
+ let cue=0
+ if(prompts){
+  $('#companionReset').onclick=()=>{
+   travelerPosition.reset()
+   $('#companionReset').hidden=true
+   $('#nextPrompt').focus({preventScroll:true})
+  }
+  $('#nextPrompt').onclick=()=>{
+   cue=(cue+1)%prompts.length
+   $('#sceneKind').textContent=['拾光','拾声','拾念'][cue]
+   $('#scenePrompt').textContent=prompts[cue][0]
+   body.placeholder=prompts[cue][1]
+  }
+ }
  function mode(on){
+  if(prompts){
+   $('#sceneCard').hidden=on
+   body.placeholder=on?defaultHint:prompts[cue][1]
+   if(on)body.removeAttribute('aria-describedby')
+   else body.setAttribute('aria-describedby','scenePrompt')
+  }
   tools.hidden=link.disabled=!on
   $('#filmMode').classList.toggle('chosen',on);$('#noteMode').classList.toggle('chosen',!on)
   $('#coverText').textContent=on?'＋ 自定义视频封面':'＋ 添加一张照片（可选）'
@@ -592,14 +867,24 @@ function edit(d={}){
  file.onchange=async()=>{if(!file.files.length)return;movie.disabled=save.disabled=file.disabled=true;try{const v=await photo(file.files[0]);if(f.isConnected){img=v;preview()}}catch{error(Error('无法读取，请选择 JPG、PNG 或 WebP 图片'))}finally{movie.disabled=save.disabled=file.disabled=false}}
  f.onsubmit=async e=>{
   e.preventDefault()
+  if(save.disabled||!modal.open||!f.isConnected)return
   const val=k=>f.elements[k].value.trim(),c=val('cat')||val('custom')
   if(!val('title')||!c||c==='全部')return error(Error('请填写标题和有效分类'))
   const on=!tools.hidden
   const url=on?safeLink(val('link')):''
   if(on&&!clip&&!url)return error(Error('请选择视频或填写作品链接'))
   if(!on&&isFilm(d)&&!confirm('改为图文手记会移除视频和链接，确定继续？'))return
-  save.disabled=true
-  try{await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}]);modal.close();go(on?3:0);notice(account?'已保存，等待同步':'已保存到此浏览器')}finally{save.disabled=false}
+  const pending=[save,$('#noteMode'),$('#filmMode'),movie,file]
+  pending.forEach(b=>b.disabled=true)
+  try{
+   await write([{video:on?video:undefined,clip:on?clip:'',duration:on?duration:0,link:url,id:d.id||crypto.randomUUID(),title:val('title'),body:val('body'),cat:c,date:val('date'),place:val('place'),img,liked:!!d.liked,rev:Date.now()}])
+   // Saving can finish after Escape, a session lock, or a different editor opening.
+   if(!modal.open||$('#entry')!==f||locked())return
+   modal.close();go(on?3:0)
+   notice(account?'已保存，等待同步':'已保存到此浏览器')
+   if(prompts&&!on)acknowledgeEntry()
+  }catch(e){if(modal.open&&$('#entry')===f)error(e)}
+  finally{pending.forEach(b=>b.disabled=false)}
  }
 }
 function validate(d){
