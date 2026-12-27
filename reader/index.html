@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no, email=no, address=no">
+  <meta name="theme-color" content="#101716">
+  <title>林间阅读 · 本地文本阅读器</title>
+  <link rel="stylesheet" href="./reader.css">
+  <script src="./reader.js" defer></script>
+</head>
+<body>
+  <input id="file-input" hidden type="file" accept=".txt,text/plain" aria-label="选择本地 TXT 文件">
+  <header id="tools" aria-label="阅读工具">
+    <div class="tools-left">
+      <button id="toc-toggle" aria-haspopup="dialog" aria-controls="toc-dialog" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20M2 12h15M2 19h20"/></svg>目录
+      </button>
+      <bdi id="book-name" hidden></bdi>
+    </div>
+    <div class="tools-right">
+      <button id="sound-toggle" aria-label="环境声音" aria-pressed="false" title="开启环境声音">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4M6 7v10M10 3v18M14 9v6M18 5v14M22 10v4"/></svg>
+        <span>环境声音</span>
+      </button>
+      <button id="settings-toggle" title="阅读设置" aria-label="阅读设置" aria-haspopup="dialog" aria-controls="settings-dialog" aria-expanded="false">Aa</button>
+      <button id="fullscreen-toggle" title="进入全屏" aria-label="进入全屏" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="expand" d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>
+          <path class="contract" d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section id="cover" aria-labelledby="title">
+      <img class="painting" src="./generated-images/c6-cover.webp" alt="" width="2016" height="1152" fetchpriority="high">
+      <div class="front">
+        <p class="eyebrow">本地文本阅读器</p>
+        <div class="title-row">
+          <h1 id="title">林间阅读</h1>
+          <span class="seal" aria-hidden="true">阅</span>
+        </div>
+        <div class="actions">
+          <button id="open-file" aria-describedby="privacy">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v2M3 19l3-9h16l-3 9z"/></svg>
+            打开本地 TXT
+          </button>
+          <button id="sample">试读《雾灯》<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h19m-6-6 6 6-6 6"/></svg></button>
+        </div>
+        <p id="privacy">文件只在本机读取，不上传；刷新后需重新选择</p>
+        <noscript>请启用 JavaScript 以读取本机文件。</noscript>
+      </div>
+    </section>
+
+    <section id="reader" aria-label="阅读区" hidden>
+      <div id="stage">
+        <div id="art" aria-hidden="true"></div>
+        <nav id="caption" aria-label="章节切换">
+          <span class="caption-text"><span id="ordinal"></span><bdi id="chapter-name"></bdi></span>
+          <button id="previous" aria-label="上一章" title="上一章"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+          <button id="next" aria-label="下一章" title="下一章"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        </nav>
+      </div>
+      <article id="text" aria-label="正文"></article>
+      <footer id="end">
+        <button id="prev-page">上一段</button>
+        <button id="next-page">继续阅读</button>
+        <button id="finish">返回首页</button>
+      </footer>
+      <progress id="progress" aria-label="阅读进度" max="100" value="0"></progress>
+      <span id="percent" aria-hidden="true"></span>
+      <button id="pause" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>暂停滚动
+      </button>
+    </section>
+  </main>
+
+  <dialog id="toc-dialog" aria-labelledby="toc-title">
+    <div class="drawer-head">
+      <h2 id="toc-title">目录</h2>
+      <button class="close" aria-label="关闭目录" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+    <p id="toc-name" dir="auto">还没有打开文本</p>
+    <nav id="chapters" aria-label="选择章节"></nav>
+    <div class="drawer-actions">
+      <button id="change-file">打开本地 TXT</button>
+      <button id="toc-sample">试读《雾灯》</button>
+      <button id="home" hidden>返回首页</button>
+      <p class="hint" id="file-hint">支持 UTF-8、GB18030 编码的 TXT，最大 8 MiB。文件只在本机读取，返回首页或刷新后需重新选择。</p>
+    </div>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="drawer-head">
+      <h2 id="settings-title">阅读设置</h2>
+      <button class="close" aria-label="关闭阅读设置" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+    <div class="option">
+      <span id="theme-label">背景</span>
+      <div class="choices" role="radiogroup" aria-labelledby="theme-label">
+        <label><input type="radio" name="theme" value="dark" checked><span>暗色</span></label>
+        <label><input type="radio" name="theme" value="paper"><span>纸色</span></label>
+      </div>
+    </div>
+    <div class="option">
+      <span id="layout-label">版式</span>
+      <div class="choices" role="radiogroup" aria-labelledby="layout-label">
+        <label><input type="radio" name="layout" value="art" checked><span>图文</span></label>
+        <label><input type="radio" name="layout" value="plain"><span>纯文字</span></label>
+      </div>
+    </div>
+    <div class="option">
+      <label for="font-size">字号</label>
+      <input type="range" id="font-size" min="16" max="32" value="20">
+      <output id="font-value" for="font-size">20 px</output>
+    </div>
+    <div class="option">
+      <label for="line-height">行距</label>
+      <input type="range" id="line-height" min="1.5" max="2.6" step="0.1" value="2.1">
+      <output id="line-value" for="line-height">2.1 倍</output>
+    </div>
+    <div class="option">
+      <label for="speed">滚动速度</label>
+      <input type="range" id="speed" min="8" max="72" step="2" value="24">
+      <output id="speed-value" for="speed">24 px/s</output>
+    </div>
+    <label class="option" for="reduce-motion">减少动态<input id="reduce-motion" type="checkbox"></label>
+    <button id="auto-toggle" disabled>开始自动滚动</button>
+    <p id="auto-hint" class="hint">打开文本或试读后可使用自动滚动。</p>
+  </dialog>
+  <div id="notice" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
