@@ -75,199 +75,51 @@ function plan(delay=550){
 
 const clipPath=(uid,id)=>uid+'/'+id
 function unwrap(result){if(result.error)throw result.error;return result.data}
-// Only the last explicitly buffered film stays in memory. Never persist signed URLs.
+// The public signer derives the storage path from the current published revision.
+// Never persist its response, pass it to a link, or fall back to owner storage.
+async function filmSource(d,user,signal){
+ if(signal.aborted||!d.clip)throw Error()
+ if(user){
+  requireOwner(user)
+  const data=unwrap(await films.createSignedUrl(clipPath(user.id,d.clip),3600))
+  if(signal.aborted||!activeOwner(user)||!data?.signedUrl)throw Error()
+  return data.signedUrl
+ }
+ const generation=feedGeneration
+ const current=()=>!signal.aborted&&!account&&generation===feedGeneration&&items.includes(d)&&d.media_path&&!d.deleted
+ if(!current())throw Error()
+ const data=unwrap(await cloud.functions.invoke('shimei-play',{body:{id:d.id,rev:d.rev},signal}))
+ if(!current()||typeof data?.url!=='string')throw Error()
+ const url=new URL(data.url)
+ if(url.protocol!=='https:'||url.origin!==new URL(cloud.supabaseUrl).origin||url.username||url.password||
+    !url.pathname.startsWith('/storage/v1/object/sign/films/'))throw Error()
+ return url.href
+}
+// Whole-file reads are explicit. Only the owner may reuse a blob across dialogs.
 let bufferedFilm
-// A delayed signed URL can outlast the browser's user gesture.
-async function playRequested(video,say,failed){
- try{await video.play()}
- catch(e){
-  if(!video.isConnected||e.name==='AbortError')return
-  if(e.name!=='NotAllowedError')return failed()
-  video.muted=true
-  try{
-   await video.play()
-   say('已静音播放，点播放器音量键开启声音')
-  }catch(error){
-   if(error.name==='AbortError'||!video.isConnected)return
-   video.muted=false
-   video.closest('.filmFrame')?.classList.remove('showStill')
-   say('点上方视频继续播放')
-  }
- }
-}
-// Guests never receive a signed URL. Request one blob only on a deliberate
-// play action; neither a stale response nor a dismissed player may retain it.
-function bindVisitorPlayer(d){
- const stream=$('#stream'),status=$('#playState'),generation=feedGeneration
- let controller
- const live=()=>!account&&generation===feedGeneration&&modal.open&&stream.isConnected&&!controller?.signal.aborted
- const say=text=>{if(live())status.textContent=text}
- cleanupPlayer=()=>{controller?.abort();release()}
- stream.onclick=async()=>{
-  if(!live()||stream.disabled||!items.includes(d)||!d.media_path)return
-  controller?.abort()
-  controller=new AbortController()
-  const {signal}=controller
-  stream.disabled=true
-  say('正在加载原片…')
-  function fail(){
-   if(!live()||signal.aborted)return
-   stream.hidden=false;stream.disabled=false;stream.textContent='重试播放'
-   say('视频加载失败，可能已收回公开。请检查网络或刷新列表。')
-   release()
-  }
-  try{
-   const blob=unwrap(await films.download(d.media_path,{}, {signal,cache:'no-store'}))
-   if(!live()||signal.aborted)return
-   if(!blob?.size)throw Error()
-   const v=document.createElement('video')
-   v.className='detail';v.controls=true;v.playsInline=true
-   if(d.img)v.poster=d.img
-   const old=$('#content .detail')
-   if(old)old.replaceWith(v);else $('#content').prepend(v)
-   v.addEventListener('error',fail,{once:true,signal})
-   stream.hidden=true
-   v.src=localUrl(blob)
-   say('')
-   await playRequested(v,say,fail)
-  }catch{fail()}
- }
-}
-function bindCloudPlayer(d,playNow=false){
- if(locked())return
- const user=account,uid=user.id, path=clipPath(uid,d.clip)
- const stream=$('#stream'), whole=$('#bufferFilm'), status=$('#playState')
- const cached=()=>bufferedFilm?.path===path && bufferedFilm.blob
- let job, player, deadline, resumeAt=0
- function reset(){
-  clearTimeout(deadline)
-  job?.abort()
-  if(player){
-   player.pause()
-   player.removeAttribute('src')
-   player.load()
-   player=null
-  }
- }
- cleanupPlayer=reset
- function idle(){
-  stream.hidden=false
-  stream.disabled=false
-  stream.textContent=cached()?'播放已缓冲原片':'播放云端原片'
-  whole.hidden=!!cached()
-  whole.disabled=false
-  whole.textContent='缓冲整片'
-  whole.onclick=()=>start(true)
- }
- function retry(text){
-  reset()
-  idle()
-  status.textContent=text
- }
- async function start(full){
-  if(!activeOwner(user)||!modal.open||!stream.isConnected)return
-  if(player)resumeAt=player.ended?0:player.currentTime
-  reset()
-  job=new AbortController()
-  const {signal}=job
-  const live=()=>!signal.aborted && modal.open && stream.isConnected && activeOwner(user)
-  const say=text=>{if(live())status.textContent=text}
-  stream.disabled=true
-  stream.hidden=full
-  whole.hidden=!!cached()
-  whole.disabled=false
-  whole.textContent=full?'取消缓冲':'缓冲整片'
-  whole.onclick=full?()=>retry('已取消缓冲'):()=>start(true)
-  say('正在连接云端…')
-  try{
-   let blob=cached(),url
-   if(!blob){
-    const data=unwrap(await films.createSignedUrl(path,3600))
-    if(!live())return
-    url=data.signedUrl
-    if(!url)throw Error()
-    if(full){
-     say('正在缓冲整片…')
-     const res=await fetch(url,{signal,cache:'no-store'})
-     if(!res.ok)throw Error()
-     const size=Number(res.headers.get('content-length'))
-     if(res.body?.getReader){
-      const reader=res.body.getReader(),chunks=[]
-      let bytes=0, last=0
-      while(true){
-       const {value,done}=await reader.read()
-       if(done)break
-       bytes+=value.length
-       chunks.push(value)
-       if(Date.now()-last>200){
-        last=Date.now()
-        say('正在缓冲整片 · '+(size?Math.min(99,Math.floor(100*bytes/size))+'% · ':'')+(bytes/1e6).toFixed(1)+' MB')
-       }
-      }
-      blob=new Blob(chunks,{type:res.headers.get('content-type')||'video/mp4'})
-     }else blob=await res.blob()
-     if(!live())return
-     if(!blob.size || (size && !res.headers.get('content-encoding') && blob.size!==size))throw Error()
-     bufferedFilm={path,blob}
-    }
+async function bufferOriginal(url,signal,progress){
+ const res=await fetch(url,{signal,cache:'no-store',redirect:'error'})
+ if(!res.ok)throw Error()
+ const size=Number(res.headers.get('content-length'))
+ let blob
+ if(res.body?.getReader){
+  const reader=res.body.getReader(),chunks=[]
+  let bytes=0,last=0
+  while(true){
+   const {value,done}=await reader.read()
+   if(signal.aborted)throw Error()
+   if(done)break
+   bytes+=value.length
+   chunks.push(value)
+   if(Date.now()-last>200){
+    last=Date.now()
+    progress('正在缓冲整片 · '+(size?Math.min(99,Math.floor(100*bytes/size))+'% · ':'')+(bytes/1e6).toFixed(1)+' MB')
    }
-   if(!live())return
-   const v=player=document.createElement('video')
-   v.setAttribute('webkit-playsinline','')
-   v.setAttribute('x5-playsinline','')
-   v.controls=true;v.playsInline=true;v.className='detail';v.preload='auto'
-   if(d.img)v.poster=d.img
-   const old=$('#content .filmFrame')||$('#content .detail')
-   if(old)old.replaceWith(v);else $('#content').prepend(v)
-   detailCover(v,d.img,true)
-   const on=(event,fn)=>v.addEventListener(event,()=>{if(live())fn()},{signal})
-   stream.hidden=true
-   whole.hidden=!!blob
-   const ready=blob?'已缓冲整片 · 当前页面可重播':''
-   let starting=true
-   function begin(){
-    if(!starting||!live())return
-    starting=false
-    clearTimeout(deadline)
-    playRequested(v,say,()=>{
-     if(live())retry('无法开始播放，请重试或检查视频格式。')
-    })
-   }
-   function check(){
-    if(!starting||!v.buffered.length)return
-    for(let i=0;i<v.buffered.length;i++){
-     if(v.buffered.start(i)>v.currentTime+.1 || v.buffered.end(i)<=v.currentTime)continue
-     const ahead=v.buffered.end(i)-v.currentTime
-     if(ahead>=4 || v.buffered.end(i)>=v.duration-.1)begin()
-     else say('正在缓冲 · 已备好 '+ahead.toFixed(1)+' 秒')
-     break
-    }
-   }
-   on('loadedmetadata',()=>{
-    if(resumeAt>0 && resumeAt<v.duration)v.currentTime=resumeAt
-   })
-   on('progress',check)
-   on('canplay',()=>blob?begin():check())
-   on('canplaythrough',begin)
-   on('play',()=>{starting=false;clearTimeout(deadline)})
-   on('playing',()=>say(ready))
-   on('waiting',()=>say(blob?'正在准备播放…':'正在缓冲，频繁卡顿可选择「缓冲整片」'))
-   on('error',()=>{
-    if(blob)bufferedFilm=null
-    retry(blob?'这个浏览器无法解码原片，请换浏览器或检查视频格式。':'视频加载失败，请重试或选择「缓冲整片」。')
-   })
-   say(blob?'整片已就绪':'正在缓冲云端原片…')
-   v.src=blob?localUrl(blob):url
-   // Some mobile browsers only start downloading after play() is requested.
-   if(blob||playNow)begin()
-   else deadline=setTimeout(begin,4000)
-  }catch{
-   if(live())retry('加载失败，请检查网络和原片同步状态后重试。')
   }
- }
- idle()
- stream.onclick=()=>start(false)
- if(playNow)start(false)
+  blob=new Blob(chunks,{type:res.headers.get('content-type')||'video/mp4'})
+ }else blob=await res.blob()
+ if(signal.aborted||!blob.size||(size&&!res.headers.get('content-encoding')&&blob.size!==size))throw Error()
+ return blob
 }
 // Publication metadata never enters a journal entry, backup or IndexedDB.
 async function readPublications(user){
@@ -476,7 +328,7 @@ async function acceptRemote(row,previous,user){
  return accepted
 }
 
-// Both roles use the same client. Guest reads go only through the public feed.
+// The public feed and public mist use separate RPCs on the same client.
 function ensureCloud(){
  if(cloudReady)return cloudReady
  const sdk=window.supabase?Promise.resolve():new Promise((ok,no)=>{
@@ -508,6 +360,7 @@ function showRole(){
  document.body.dataset.role=account?'owner':'visitor'
  for(const node of all('[data-owner]'))node.hidden=!account
  for(const node of all('[data-visitor]'))node.hidden=!!account
+ window.dispatchEvent(new Event('shimei-role'))
 }
 // Synchronously revoke UI access before any sign-out or verification request.
 function clearAccess(){
@@ -537,7 +390,7 @@ async function loadFeed(){
  if(account)return
  const request=++feedGeneration
  const current=()=>!account&&request===feedGeneration
- if(!$('#login'))closeReader()
+ if(!$('#login')&&!$('#publicMistList'))closeReader()
  const previousCategory=cat
  feedState='loading';items=[];clearExhibit();render()
  try{
@@ -570,10 +423,14 @@ function authNotice(text){
 }
 // The auth library invokes its callback under a lock. Never call back into
 // Supabase until the next task. A late verification cannot unlock a new login.
+let sessionId
 function onSession(event,session){
  const generation=++authGeneration
  const candidate=event==='SIGNED_OUT'?null:session?.user
- if(account&&account.id!==candidate?.id)clearAccess()
+ const changedId=sessionId!==candidate?.id
+ sessionId=candidate?.id
+ if(account&&account.id!==sessionId)clearAccess()
+ else if(!account&&changedId)window.dispatchEvent(new Event('shimei-role'))
  if(candidate?.id&&$('#authResult'))$('#authResult').textContent='正在核实站主身份…'
  setTimeout(()=>verifySession(generation,candidate,session?.expires_at),0)
 }

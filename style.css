@@ -109,9 +109,8 @@ textarea{resize:vertical}.danger,.error{color:#ffb8ac}.danger{margin-left:auto}
 .workLink svg{width:16px;height:16px}
 .workLink:hover,#bufferFilm:hover{color:white;text-decoration:underline;text-underline-offset:5px}
 .playChoices{display:flex;align-items:center;gap:10px 22px;flex-wrap:wrap;width:100%}
-#stream{color:#092d38;background:#e0f4f3;letter-spacing:.04em}
-#stream:disabled{opacity:.85}
-#bufferFilm{font-size:14px;color:#cae6ea;min-height:42px;padding:8px 15px;border:1px solid #bddfe342;border-radius:24px;letter-spacing:.04em}
+#stream{color:#f3fffb;letter-spacing:.04em}
+#bufferFilm,.playLink{font-size:14px;color:#cae6ea;min-height:44px;padding:8px 15px;border:1px solid #bddfe342;border-radius:24px;letter-spacing:.04em}
 #playState{font-size:13px;line-height:1.65;color:#bfdcde}
 #playState:empty,.playChoices:has(>button[hidden]+button[hidden]){display:none}
 @media(max-width:380px){.playChoices{gap:8px 14px}#stream{padding-inline:14px}}
@@ -364,8 +363,10 @@ nav .active:after{background:var(--sun);height:2px;bottom:3px;width:24px}
  #verse{align-self:center;min-width:0}
  .slides{justify-self:start;gap:10px}
  .slides button{width:44px;height:44px}
- #quick{width:100%;padding:7px 8px 7px 13px}
- #quick button{width:38px;height:38px}
+ #quick{position:relative;inset:auto;width:100%;padding:5px 6px 5px 13px}
+ #quick button{width:44px;height:44px}
+ #quick input{font-size:16px}
+ #modal:has(:is(#mistHistoryList,#publicMistList)) #close{width:44px;height:44px}
  #quick input::placeholder{font-size:13px}
  #hero:after{background:linear-gradient(180deg,#02182799,transparent 36%,#02192338 65%,var(--paper)),linear-gradient(90deg,#011e2d9e,transparent 87%)}
  .tools{gap:9px}
@@ -407,11 +408,22 @@ nav .active:after{background:var(--sun);height:2px;bottom:3px;width:24px}
 
 #quick #mistHistory{color:#e4f4f0cc;background:transparent}
 #quick #mistHistory:hover{color:white;background:#ffffff17}
-#mistHistoryList{list-style:none;margin:22px 0 0;padding:0}
-#mistHistoryList li{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e5ffff26;padding:15px 0;line-height:1.6}
-#mistHistoryList li div{min-width:0;overflow-wrap:anywhere}
-#mistHistoryList time{display:block;font:12px/1.7 system-ui;opacity:.64;margin-top:5px}
-#mistHistoryList button{flex:none;padding:10px;font-size:14px;color:#f1cebc}
+#mistHint,#mistStatus{position:absolute;left:0;right:0;top:calc(100% + 5px);color:var(--seafoam);font:12px/1.45 system-ui;text-align:center;text-shadow:0 1px 4px #00191d;pointer-events:none}
+#mistStatus{color:var(--vellum)}
+#mistHint,#mistStatus:empty{display:none}
+#quick:focus-within #mistStatus:empty + #mistHint{display:block}
+#mistStatus.warn,#quick input[aria-invalid=true] ~ #mistHint{color:#ffd3bd}
+#quick button[aria-disabled=true],#publicMistList button[aria-disabled=true]{opacity:.65;cursor:wait}
+:is(#mistHistoryList,#publicMistList){list-style:none;margin:22px 0 0;padding:0}
+:is(#mistHistoryList,#publicMistList) li{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e5ffff26;padding:15px 0;line-height:1.6}
+:is(#mistHistoryList,#publicMistList) li div{min-width:0;overflow-wrap:anywhere}
+:is(#mistHistoryList,#publicMistList) time{display:block;font:12px/1.7 system-ui;opacity:.72;margin-top:5px}
+:is(#mistHistoryList,#publicMistList) button{flex:none;padding:10px;min-height:44px;min-width:44px;font-size:14px;color:#f1cebc}
+#publicMistList bdi{font:16px/1.7 var(--reader);white-space:pre-wrap}
+#mistAction:not(:empty){position:sticky;top:0;z-index:1;padding:9px 14px;border-radius:14px;background:#123846;color:var(--vellum)}
+#mistMore,#mistRetry,#oldMistHistory{min-height:44px}
+#mistMore,#mistRetry{margin:8px auto 0;display:flex}
+#oldMistHistory{color:var(--seafoam);font-size:14px;text-decoration:underline;text-underline-offset:4px}
 html.quiet #mistLines span:after{animation:none}
 
 /* The still and WebGL camera share a 1:2 frame; the boots are at 94%. */
@@ -523,8 +535,6 @@ body[data-role=visitor] .timeline .open{padding-right:0}
 #del{padding-inline:10px}
 @media(max-width:770px){
  body[data-role=visitor] nav{justify-content:center;gap:clamp(28px,11vw,64px)}
- body[data-role=visitor] .stage{grid-template-rows:1fr auto}
- body[data-role=visitor] .slides{min-height:44px}
  #ownerLogin{padding-inline:12px}
 }
 @media(max-width:479px){

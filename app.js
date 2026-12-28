@@ -126,7 +126,7 @@ function scene(n,source='manual'){
  sceneLinks.forEach((b,i)=>b.setAttribute('aria-current',String(i===slide)))
  window.journalMotion?.afterScene(direction)
  if(source==='manual')thoughts.queue('scene',800)
- else if(source==='auto')thoughts.hide()
+ else if(source==='auto')thoughts.auto()
 }
 scene(0,'initial');$('#prev').onclick=()=>scene(slide-1);$('#next').onclick=()=>scene(slide+1)
 function pickMemory(data){
@@ -141,10 +141,10 @@ $('#readJournal').onclick=()=>{
  $('#title').focus({preventScroll:true})
 }
 const quickText=$('#quick input')
+// Legacy journal mist stays private: sync and history only, never the cover.
 const mist=(()=>{
- const box=$('#mistLines'), key='shimei-mist-session-v1'
- let queue=[],next=0,clock,composing=false
- let records=[],saving=false,migrating=false,serial=0
+ const key='shimei-mist-session-v1'
+ let queue=[],records=[],migrating=false
  const scope=()=>account?.id||''
  const validText=x=>typeof x==='string'&&x.trim()&&x.length<=22
  function create(body,rev){
@@ -172,26 +172,21 @@ const mist=(()=>{
    row.append(copy,del);list.append(row)
   }
  }
- $('#mistHistory').onclick=()=>{
+ function history(){
   if(blocked())return
-  show('<div class="pad"><h2>留言历史</h2><p class="hint">'+(account?'保存在本机，联网后自动同步到当前账号。':'保存在此浏览器，登录后会同步到你的账号。')+'</p><ol id="mistHistoryList"></ol></div>')
+  show('<div class="pad"><h2 tabindex="-1">旧留言·仅自己可见</h2><p class="hint">旧留言仍随站主账号同步，不会公开。</p><ol id="mistHistoryList"></ol></div>')
   paintHistory()
+  $('#content h2').focus({preventScroll:true})
  }
  function set(rows){
   records=rows
   const fresh=syncRows().filter(d=>!d.deleted&&validText(d.body)).sort((a,b)=>a.rev-b.rev||a.id.localeCompare(b.id))
   if(fresh.length===queue.length&&fresh.every((d,i)=>d.id===queue[i].id&&d.rev===queue[i].rev))return
   queue=fresh
-  if(!queue.length){box.replaceChildren();box.style.minHeight=''}
-  else display(queue.length-1)
-  play();paintHistory()
+  paintHistory()
  }
  function reset(){
-  clearTimeout(clock)
-  records=[];queue=[];next=serial=0
-  composing=saving=migrating=false
-  quickText.value='';quickText.defaultValue=''
-  box.replaceChildren();box.style.minHeight=''
+  records=[];queue=[];migrating=false
   if($('#mistHistoryList')&&modal.open)modal.close()
  }
  async function migrate(){
@@ -209,8 +204,22 @@ const mist=(()=>{
    if(activeOwner(user))sessionStorage.removeItem(key)
   }finally{if(activeOwner(user))migrating=false}
  }
- const hero=$('#hero')
- const paused=()=>document.hidden||hero.hidden||coverPaused()
+ return {set,syncRows,reset,migrate,history}
+})()
+// Only public RPC rows may enter the carousel. Keep the latest clear line last.
+const mistLines=(()=>{
+ const hero=$('#hero'),box=$('#mistLines')
+ let queue=[],next=0,clock
+ const paused=()=>document.hidden||hero.hidden||coverPaused()||!box.animate
+ function set(rows){
+  const fresh=rows.slice(0,30).reverse()
+  if(fresh.length===queue.length&&fresh.every((d,i)=>d.id===queue[i].id))return
+  queue=fresh
+  box.style.minHeight=''
+  if(!queue.length)box.replaceChildren()
+  else display(queue.length-1)
+  play()
+ }
  function display(end){
   const n=queue.length, count=Math.min(3,n)
   if(!n)return
@@ -237,7 +246,7 @@ const mist=(()=>{
    if(height>parseFloat(box.style.minHeight||0))box.style.minHeight=height+'px'
   }
   rows.forEach(node=>{
-   node.getAnimations().forEach(m=>m.cancel())
+   node.getAnimations?.().forEach(m=>m.cancel())
    if(!before)return
    const prev=before.get(node)
    const fresh=!prev||(+prev.opacity<.05&&node===rows.at(-1))
@@ -251,42 +260,27 @@ const mist=(()=>{
   clearTimeout(clock)
   if(paused()){
    // A pause during the outgoing fade must not leave the first line invisible.
-   for(const node of box.children)node.getAnimations().forEach(m=>m.cancel())
+   for(const node of box.children)node.getAnimations?.().forEach(m=>m.cancel())
    return
   }
   if(queue.length<2)return
   clock=setTimeout(()=>{
-   box.firstElementChild?.animate([{}, {opacity:0,filter:'blur(6px)',transform:'translateY(-8px)'}],{duration:850,fill:'forwards'})
+   box.firstElementChild?.animate?.([{}, {opacity:0,filter:'blur(6px)',transform:'translateY(-8px)'}],{duration:850,fill:'forwards'})
    clock=setTimeout(()=>{
     display(next)
     play()
    },850)
   },4200)
  }
- quickText.addEventListener('compositionstart',()=>composing=true)
- quickText.addEventListener('compositionend',()=>composing=false)
- $('#quick').onsubmit=async e=>{
-  e.preventDefault()
-  const line=quickText.value.trim()
-  if(composing||!line||line.length>22)return
-  if(saving||blocked())return
-  saving=true
-  const draft=quickText.value,user=account
-  try{
-   serial=Math.max(Date.now(),serial+1)
-   await write([create(line,serial)],user)
-   if(!activeOwner(user))return
-   if(quickText.value===draft)quickText.value=''
-   quickText.dispatchEvent(new Event('input',{bubbles:true}))
-  }catch(e){if(activeOwner(user))error(e)}finally{if(activeOwner(user))saving=false}
- }
+ // Never submit a form navigation, including if the optional RPC script fails.
+ $('#quick').onsubmit=e=>e.preventDefault()
  window.addEventListener('resize',()=>{box.style.minHeight=''})
  document.addEventListener('visibilitychange',play)
  reducedMotion.addEventListener?.('change',play)
  const playback=new MutationObserver(play)
  playback.observe(document.documentElement,{attributes:true,attributeFilter:['class']})
  playback.observe(hero,{attributes:true,attributeFilter:['hidden']})
- return {set,syncRows,reset,migrate}
+ return {set}
 })()
 const demo=[
  [6,3,'海边的第一束光','清晨六点，海水漫过脚背。太阳把每一道细小的浪都镶上了金边。','海边'],
@@ -296,12 +290,14 @@ const demo=[
  [15,6,'一个人的星空','熄掉手电筒，等眼睛适应夜色。一颗、两颗，然后是满天。','郊外'],
  [4,2,'把春天分给你','邻居送来一小束黄花，用昨日的报纸包好，说是路过时想起了我。','家门口']
 ].map(([img,c,title,body,place],i)=>({id:'demo'+i,img:asset(img),cat:names[c],title,body,place,date:'2026-12-'+String(14-i).padStart(2,'0'),demo:true}))
-let items=[],tab=0,cat='',line=false,hidden=localStorage.hideDemo==='1',timer
+let items=[],tab=0,cat='',line=false,hidden=false,timer
+try{hidden=localStorage.hideDemo==='1'}catch{}
 const modal=$('#modal'),cards=$('#cards'),query=$('#keyword')
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 function notice(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',3300)}
 function show(html,film=false){
+ filmPreviews.stop()
  window.journalAlbum?.reset()
  modal.classList.toggle("filmView",film)
  const swapping=modal.open
@@ -377,7 +373,11 @@ async function refresh(user=account){
  render()
  await mist.migrate()
 }
-const like=d=>!!account&&(d.demo?localStorage[d.id]==='1':d.liked)
+function like(d){
+ if(!account)return false
+ if(!d.demo)return d.liked
+ try{return localStorage[d.id]==='1'}catch{return false}
+}
 const categories=()=>[...new Set([...(account?names:[]),...items.filter(d=>!d.deleted&&(account||tab!==3||isFilm(d))).map(d=>d.cat)])]
 // Native lazy loading still pulls several screens of demo photos on fast connections.
 const nearPhotos=window.IntersectionObserver&&new IntersectionObserver(changes=>{
@@ -392,6 +392,7 @@ function render(){
  window.journalAlbum?.refresh()
  nearPhotos?.disconnect()
  filmPreviews.reset()
+ checkFilmRevision?.()
  const previousView=cards.dataset.view
  const owner=!!account
  if(!owner){
@@ -403,7 +404,10 @@ function render(){
  function reveal(){
   window.journalMotion?.revealCards(previousView!==view)
  }
- xiaoshi.hidden=!owner
+ xiaoshi.setAttribute('aria-label',owner?'打开此景陪写':'旅行者，写一条公开留言')
+ xiaoshi.setAttribute('aria-controls',owner?'modal':'quick')
+ if(owner)xiaoshi.setAttribute('aria-haspopup','dialog')
+ else xiaoshi.removeAttribute('aria-haspopup')
  const atlas=tab===1
  const data=items.filter(d=>!d.deleted)
  if(owner){
@@ -441,14 +445,17 @@ function render(){
  // Only restore keyboard focus if the user is still at a heart when the list is rebuilt.
  const focused=previousView===view?cards.querySelector('.heart:focus-visible')?.closest('article'):null
  const nextId=focused?.nextElementSibling?.dataset.id
+ let firstPoster=true
  cards.innerHTML=filtered.map((d,i)=>{
   const film=isFilm(d),liked=!!like(d)
   const tag=film?'div':'button'
   const name=esc(d.title)
   const photo=film?'button':'div'
-  return `<article class="${line?"":externalOnly(d)?"cinema external":isFilm(d)?"cinema":"story"}" data-id="${esc(d.id)}"><${tag} class="open"><${photo} class="photo tone${i%3}">${d.img?'<img loading="lazy" decoding="async" fetchpriority="low" alt="" '+(d.demo&&nearPhotos?'data-art':'src')+'="'+esc(previewArt(d.img))+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'}${externalOnly(d)?'<span class="badge">作品链接 ↗</span>':''}</${photo}>
+  const art=film?filmStill(d,firstPoster):d.img?'<img loading="lazy" decoding="async" fetchpriority="low" alt="" '+(d.demo&&nearPhotos?'data-art':'src')+'="'+esc(previewArt(d.img))+'">':'<span class="paper">'+esc((d.body||d.title).slice(0,26))+'</span>'
+  if(film&&d.img)firstPoster=false
+  return `<article class="${externalOnly(d)?'cinema external':film?'cinema':line?'':'story'}" data-id="${esc(d.id)}"><${tag} class="open"><${photo} class="photo tone${i%3}">${art}${externalOnly(d)?'<span class="badge">作品链接 ↗</span>':''}</${photo}>
  <div><${film?'button':'div'} class="meta"><b>${esc(d.cat)}</b>${d.demo?' · 示例':owner?'<span class="visibility"></span>':''}<time>${esc(d.date.replaceAll('-','.'))}</time></${film?'button':'div'}>
- <h3>${film?`<button class="${owner?'editFilm':'readFilm'}" title="${owner?'编辑作品':'查看作品详情'}">${name}</button>`:name}</h3>
+ <h3>${film?`<button class="readFilm" title="查看作品详情">${name}</button>${owner?'<button class="editFilm" aria-label="编辑作品 · '+name+'">编辑</button>':''}`:name}</h3>
  ${film?'<button class="snippet">'+esc(d.body||d.place||'查看作品详情')+'</button>':'<p class="snippet">'+esc(d.body||d.place)+'</p>'}</div></${tag}>
  ${owner?`<button class="heart ${liked?'liked':''}" aria-pressed="${liked}" aria-label="收藏${name}" title="${liked?'取消收藏':'收藏'}">${icon('heart')}</button>`:''}</article>`}).join('')
  if(!filtered.length&&(owner||items.length)){
@@ -470,10 +477,9 @@ function render(){
   if(isFilm(d)){
    cover.setAttribute('aria-label','查看作品 · '+d.title)
    cover.onclick=inspect
-   if(owner){
-    filmPreviews.bind(a,cover,d)
-    a.querySelector('.editFilm').onclick=()=>edit(d)
-   }else if(!externalOnly(d))cover.classList.add('pausedFrame')
+   prepareStill(cover)
+   if(!externalOnly(d))filmPreviews.bind(a,cover,d)
+   if(owner)a.querySelector('.editFilm').onclick=()=>edit(d)
    for(const button of a.querySelectorAll('.meta,.snippet,.readFilm')){
     button.title='查看作品详情'
     button.onclick=inspect
@@ -519,61 +525,333 @@ function safeLink(s){
  try{const u=new URL(s);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href}catch{}
  throw Error('请填写以 https:// 开头的作品链接')
 }
-// Keep a real still above native loading UI until a frame reaches the compositor.
-function watchFrames(video,cover,reveal){
- let ticket=0
- function hide(){ticket++;cover()}
- function ready(){
-  const id=++ticket
-  function showFrame(){
-   if(id===ticket&&video.isConnected&&video.readyState>=2&&!video.seeking)reveal()
-  }
-  if(video.requestVideoFrameCallback)video.requestVideoFrameCallback(showFrame)
-  else requestAnimationFrame(showFrame)
-  // Short or low frame rate clips can already have presented their only frame.
-  setTimeout(()=>{if(video.readyState>=3)showFrame()},350)
- }
- for(const event of ['waiting','emptied','error'])video.addEventListener(event,hide)
- video.addEventListener('playing',ready)
- video.addEventListener('seeked',()=>{if(video.readyState>=2)ready()})
+function filmStill(d,priority){
+ const image=d.img?`<img alt="" draggable="false" decoding="async" loading="${priority?'eager':'lazy'}" fetchpriority="${priority?'high':'low'}" src="${esc(d.img)}">`:''
+ return `<span class="filmStill" aria-hidden="true"><span>${esc(d.title)}</span>${image}</span>`
 }
-function detailCover(video,img,pending){
- if(!img)return
- const frame=document.createElement('div')
- frame.className='filmFrame'
- const poster=new Image()
- poster.alt=''
- poster.src=img
- video.replaceWith(frame)
- frame.append(video,poster)
- const hide=()=>frame.classList.add('showStill')
- const reveal=()=>frame.classList.remove('showStill')
- poster.onerror=()=>{reveal();poster.remove()}
- if(pending)hide()
- video.addEventListener('play',hide)
- video.addEventListener('pause',reveal)
- video.addEventListener('error',hide)
- watchFrames(video,hide,reveal)
+function prepareStill(frame){
+ const poster=frame.querySelector('.filmStill img')
+ if(!poster)return
+ const loaded=()=>{
+  poster.hidden=!poster.naturalWidth
+  poster.parentElement.classList.toggle('hasArt',!poster.hidden)
+ }
+ poster.onload=poster.onerror=loaded
+ if(poster.complete)loaded()
+}
+// Neither a playback promise nor a timer is evidence of a painted frame.
+function watchFrames(video,signal,reveal){
+ let shown=false,playing=false,composed=false,ticket,from=0,painting=false
+ const ready=()=>!shown&&!signal.aborted&&video.isConnected&&!video.error&&!video.paused&&
+  !video.seeking&&video.readyState>=2&&video.videoWidth>0&&video.videoHeight>0
+ const present=()=>{if(playing&&ready()){shown=true;reveal()}}
+ const on=(type,fn)=>video.addEventListener(type,fn,{signal})
+ // A short clip may submit its only frame just before the playing event.
+ on('playing',()=>{playing=true;from=video.currentTime;if(composed)present()})
+ for(const event of ['waiting','pause','emptied','error'])on(event,()=>{playing=composed=false})
+ on('seeking',()=>{composed=false;from=video.currentTime})
+ if(video.requestVideoFrameCallback){
+  const frame=()=>{
+   if(signal.aborted||shown)return
+   composed=ready()
+   present()
+   if(!shown)ticket=video.requestVideoFrameCallback(frame)
+  }
+  ticket=video.requestVideoFrameCallback(frame)
+  signal.addEventListener('abort',()=>video.cancelVideoFrameCallback?.(ticket),{once:true})
+ }else{
+  on('seeked',()=>{from=video.currentTime})
+  on('timeupdate',()=>{
+   if(painting||!playing||!ready()||video.currentTime<=from)return
+   painting=true
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    painting=false
+    if(video.currentTime>from)present()
+   }))
+  })
+ }
+}
+const unavailableFilm='作品暂不可用，请刷新或重试'
+const filmPositions=new Map()
+addEventListener('shimei-role',()=>filmPositions.clear())
+function filmPosition(d){
+ let mark=filmPositions.get(d.id)
+ if(!mark||mark.rev!==d.rev){
+  mark={rev:d.rev,time:0,manual:false}
+  filmPositions.set(d.id,mark)
+ }
+ return mark
+}
+function inFilmView(frame){
+ const rect=frame.getBoundingClientRect()
+ if(!rect.width||!rect.height||rect.bottom<=0||rect.top>=innerHeight||rect.right<=0||rect.left>=innerWidth)return false
+ return !modal.open||rect.bottom>$('#filmBack').getBoundingClientRect().bottom&&rect.top<modal.getBoundingClientRect().bottom
+}
+// A fresh video and abort scope per source prevent old media events, signed
+// replies and play() rejections from leaking into the next item or identity.
+function filmPlayer(d,frame,preview,paint){
+ const user=account,generation=feedGeneration,mark=filmPosition(d)
+ const kind=user&&d.video?'local':d.clip?'cloud':'link'
+ const path=user&&kind==='cloud'?clipPath(user.id,d.clip):''
+ const cached=()=>!preview&&path&&bufferedFilm?.path===path&&bufferedFilm.blob
+ let run,spinner,deadline,disposed=false
+ const view={phase:'idle',shown:false,video:null,mode:kind,full:false,text:''}
+ const valid=()=>!disposed&&frame.isConnected&&account===user&&generation===feedGeneration&&
+  (preview?!modal.open:modal.open)&&!d.deleted&&(user?items.some(row=>row.id===d.id&&row.rev===d.rev&&!row.deleted):items.includes(d))
+ const visible=()=>!document.hidden&&(inFilmView(frame)||view.video?.webkitDisplayingFullscreen||document.fullscreenElement===view.video&&!!view.video)
+ function clearWait(){
+  clearTimeout(spinner);clearTimeout(deadline)
+  frame.classList.remove('loadingFilm')
+  frame.setAttribute('aria-busy','false')
+ }
+ function update(phase,text=''){
+  view.phase=phase;view.text=text
+  if(phase!=='loading')clearWait()
+  frame.classList.toggle(preview?'previewing':'showStill',preview?view.shown:!view.shown)
+  paint(view)
+ }
+ function reset(){
+  clearWait()
+  run?.controller.abort()
+  const v=view.video
+  if(v){
+   if(v.readyState>=1&&Number.isFinite(v.currentTime))mark.time=v.ended?0:v.currentTime
+   v.pause();v.removeAttribute('src');v.load();v.remove()
+  }
+  if(run?.objectUrl)URL.revokeObjectURL(run.objectUrl)
+  run=null;view.video=null;view.shown=false;view.full=false
+ }
+ function cancel(text=''){
+  reset();update('idle',text)
+ }
+ function fail(job,renew=false){
+  if(run!==job)return
+  if(!valid()||!visible())return cancel()
+  // A signed media request may expire mid-stream or on a seek. Never retry
+  // a refused signer call, an explicit pause, or an inactive card in the background.
+  if(renew&&job.signed&&!job.renewed&&navigator.onLine!==false&&view.phase!=='paused'&&view.phase!=='blocked'){
+   start({mode:view.mode,full:view.full,audible:!job.muted,renewed:true})
+   return
+  }
+  if(job.objectUrl&&path&&cached())bufferedFilm=null
+  reset();update('error',unavailableFilm)
+ }
+ function wait(job,text='正在加载视频…'){
+  if(view.phase!=='loading'){
+   frame.setAttribute('aria-busy','true')
+   spinner=setTimeout(()=>{if(run===job)frame.classList.add('loadingFilm')},600)
+   deadline=setTimeout(()=>fail(job),15000)
+  }
+  update('loading',text)
+ }
+ async function play(job){
+  if(job!==run||!valid()||!visible())return
+  const v=view.video,attempt=++job.attempt
+  mark.manual=false
+  wait(job)
+  try{await v.play()}
+  catch(error){
+   if(job!==run||!valid()||attempt!==job.attempt||mark.manual)return
+   if(error.name==='NotAllowedError'){
+    if(!v.muted){job.muted=v.muted=true;return play(job)}
+    update('blocked','请点画面继续播放')
+   }else if(error.name!=='AbortError')fail(job,v.error?.code!==3)
+  }
+ }
+ async function start({mode=kind,full=false,audible=!preview,renewed=false}={}){
+  if(!valid()||!visible())return
+  reset()
+  mark.manual=false
+  const job=run={controller:new AbortController(),renewed,muted:!audible,attempt:0}
+  const {signal}=job.controller
+  const active=()=>run===job&&valid()&&!signal.aborted
+  view.phase='idle';view.mode=mode;view.full=full
+  wait(job,full?'正在缓冲整片…':'正在加载视频…')
+  try{
+   let src,blob=mode==='local'&&user?d.video:mode==='cloud'&&cached()
+   if(mode==='link'){
+    if(!directFilm(d)||(!user&&d.clip))throw Error()
+    src=d.link
+   }else if(!blob){
+    src=await filmSource(d,user,signal)
+    if(!active())return
+    if(!visible())return cancel()
+    job.signed=true
+    if(full){
+     blob=await bufferOriginal(src,signal,text=>{
+      if(!active())return
+      clearTimeout(deadline);deadline=setTimeout(()=>fail(job),15000)
+      update('loading',text)
+     })
+     if(!active())return
+     if(!visible())return cancel()
+     if(user)bufferedFilm={path,blob}
+    }
+   }
+   if(blob){
+    job.signed=false
+    src=job.objectUrl=URL.createObjectURL(blob)
+    if(mode==='cloud')view.full=true
+   }
+   const v=view.video=document.createElement('video')
+   v.className=preview?'filmPreview':'detail'
+   if(preview)v.setAttribute('aria-hidden','true')
+   else v.setAttribute('aria-label',d.title)
+   if(!user)v.setAttribute('controlslist','nodownload')
+   v.setAttribute('webkit-playsinline','');v.setAttribute('x5-playsinline','')
+   v.playsInline=true;v.loop=preview;v.disablePictureInPicture=preview
+   v.defaultMuted=v.muted=job.muted;v.preload='metadata'
+   if(d.img)v.poster=d.img
+   const on=(type,fn)=>v.addEventListener(type,()=>{if(active())fn()},{signal})
+   on('loadedmetadata',()=>{if(mark.time>0&&mark.time<v.duration)v.currentTime=mark.time})
+   on('play',()=>{
+    if(!visible()){v.pause();return}
+    mark.manual=false
+    if(view.phase!=='playing')wait(job)
+   })
+   const playing=()=>{
+    if(!view.shown||v.paused)return
+    update('playing',view.full?'已缓冲整片 · 当前页面可重播':!preview&&v.muted?'已静音，点音量键开启声音':'')
+   }
+   on('playing',playing)
+   on('volumechange',()=>{job.muted=v.muted;if(view.phase==='playing')playing();else paint(view)})
+   on('pause',()=>{
+    if(!v.paused||v.error||view.phase==='blocked')return
+    mark.manual=true;job.attempt++
+    update('paused')
+   })
+   on('waiting',()=>{if(!v.paused)wait(job,'正在缓冲…')})
+   on('stalled',()=>{if(!v.paused&&v.readyState<3)wait(job,'正在缓冲…')})
+   on('timeupdate',()=>{
+    if(view.shown&&v.readyState>=1&&Number.isFinite(v.currentTime))mark.time=v.ended?0:v.currentTime
+    if(view.shown&&view.phase==='loading'&&!v.seeking&&v.readyState>=3)playing()
+   })
+   on('error',()=>fail(job,v.error?.code!==3))
+   frame.prepend(v)
+   v.src=src
+   watchFrames(v,signal,()=>{
+    if(!active()||!visible())return
+    view.shown=true
+    if(!preview)v.controls=true
+    playing()
+   })
+   paint(view)
+   play(job)
+  }catch{if(active())fail(job,job.signed)}
+ }
+ function pause(){
+  mark.manual=true
+  if(!view.video||!view.shown){cancel();return}
+  view.video.pause()
+  update('paused')
+ }
+ function toggle(){
+  if(!valid()||!visible())return
+  if(view.phase==='loading'||view.phase==='playing')pause()
+  else if(view.video)play(run)
+  else start({mode:view.mode})
+ }
+ function sound(){
+  if(!run)return start({audible:true})
+  run.muted=!run.muted
+  if(view.video){
+   view.video.muted=run.muted
+   if(view.phase==='blocked')play(run)
+  }
+  paint(view)
+ }
+ return {view,valid,visible,cached,start,toggle,pause,sound,cancel,dispose(){disposed=true;cancel()}}
 }
 function player(d){
- const src=account&&d.video?localUrl(d.video):directFilm(d)&&(account||!d.clip)?d.link:''
- if(src)return `<video class="detail" controls playsinline webkit-playsinline x5-playsinline preload="${account?'metadata':'none'}" poster="${esc(d.img)}" src="${esc(src)}"></video>`
- return d.img?'<img class="detail" alt="" src="'+esc(d.img)+'">':''
+ if(!isFilm(d))return d.img?'<img class="detail" alt="" src="'+esc(d.img)+'">':''
+ const play=externalOnly(d)?'':'<button id="stream" class="filmTap" type="button" aria-describedby="playState"><span>播放</span></button>'
+ return `<div class="filmFrame showStill">${filmStill(d,true)}${play}</div>`
 }
 function mediaActions(d){
  const link=d.link?'<a class="workLink" href="'+esc(d.link)+'" target="_blank" rel="noopener noreferrer">打开作品链接 '+icon('diagonal')+'</a>':''
- let controls=''
- if(d.video)controls='<a class="secondary" download="'+esc(d.video.name||'视频')+'" href="'+mediaUrl+'">下载原片</a>'
- else if(d.clip)controls=account?
-  '<div class="playChoices"><button class="secondary" id="stream">播放云端原片</button><button id="bufferFilm" title="先下载整部视频到当前页面，再从本机播放">缓冲整片</button></div><div class="hint" id="playState" role="status"></div>':
-  '<button class="secondary" id="stream" aria-describedby="playState">播放视频</button><div class="hint" id="playState" role="status">点击后加载原片</div>'
- return link||controls?'<div class="mediaActions">'+controls+link+'</div>':''
+ if(!isFilm(d))return ''
+ let choices=''
+ if(account&&d.video)choices='<a class="secondary" download="'+esc(d.video.name||'视频')+'" href="'+localUrl(d.video)+'">下载原片</a>'
+ else if(d.clip){
+  choices='<button id="bufferFilm" aria-describedby="playState" title="仅在当前页面缓冲完整视频">缓冲整片</button>'
+  if(account&&directFilm(d))choices+='<button class="playLink">播放直链</button>'
+ }
+ const status=externalOnly(d)?'':'<div class="hint" id="playState" role="status" aria-atomic="true"></div>'
+ return `<div class="mediaActions">${status}<div class="playChoices">${choices}${link}</div></div>`
 }
-let cleanupPlayer
+let cleanupPlayer,checkFilmRevision
 function stopPlayback(){
  cleanupPlayer?.()
- cleanupPlayer=null
+ cleanupPlayer=checkFilmRevision=null
  for(const video of all('#content video')){video.pause();video.removeAttribute('src');video.load()}
+}
+function guardFilmTap(button,action){
+ let start,moved=false
+ button.onpointerdown=e=>{start=e;moved=e.isPrimary===false}
+ button.onpointermove=button.onpointerup=e=>{
+  if(start&&Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>10)moved=true
+ }
+ button.onpointercancel=()=>{moved=true}
+ button.onclick=e=>{
+  e.stopPropagation()
+  if(!e.detail||!moved)action()
+  start=null
+ }
+}
+function detailCover(d,playNow){
+ const frame=$('#content .filmFrame'),stream=$('#stream'),whole=$('#bufferFilm'),link=$('#content .playLink'),status=$('#playState')
+ prepareStill(frame)
+ if(!stream)return
+ const control=filmPlayer(d,frame,false,view=>{
+  const busy=view.phase==='loading'
+  const label=busy?'暂停加载':view.phase==='error'?'重试播放':view.phase==='blocked'?'点击播放':
+   control.cached()&&view.mode==='cloud'?'播放已缓冲原片':'播放'
+  if(view.shown&&document.activeElement===stream)view.video.focus({preventScroll:true})
+  stream.hidden=view.shown
+  stream.classList.toggle('pending',busy)
+  stream.querySelector('span').textContent=label
+  stream.setAttribute('aria-label',label+' · '+d.title)
+  status.textContent=view.text
+  if(whole){
+   whole.hidden=!!control.cached()||view.full&&!!view.video
+   whole.textContent=view.full&&busy?'取消缓冲':'缓冲整片'
+  }
+  if(link)link.textContent=view.mode==='link'?'播放云端原片':'播放直链'
+ })
+ const suspend=()=>{
+  const {phase}=control.view
+  if((phase==='playing'||phase==='loading')&&!control.visible())control.pause()
+ }
+ const observer=window.IntersectionObserver&&new IntersectionObserver(suspend,{root:modal,rootMargin:'-48px 0px 0px'})
+ if(observer)observer.observe(frame)
+ else modal.addEventListener('scroll',suspend,{passive:true})
+ document.addEventListener('visibilitychange',suspend)
+ const start=mode=>{
+  modal.scrollTop=0
+  control.start(mode)
+ }
+ guardFilmTap(stream,control.toggle)
+ if(link)link.onclick=()=>start({mode:control.view.mode==='link'?'cloud':'link'})
+ if(whole)whole.onclick=()=>{
+  if(control.view.full&&control.view.phase==='loading')control.cancel('已取消缓冲')
+  else start({full:true})
+ }
+ cleanupPlayer=()=>{
+  observer?.disconnect()
+  modal.removeEventListener('scroll',suspend)
+  document.removeEventListener('visibilitychange',suspend)
+  control.dispose()
+ }
+ checkFilmRevision=()=>{
+  if(control.valid())return
+  stopPlayback()
+  stream.disabled=true
+  if(whole)whole.disabled=true
+  if(link)link.disabled=true
+  status.textContent=unavailableFilm
+ }
+ control.cancel()
+ if(playNow)start()
 }
 function detail(d,source,playNow=false){
  const user=account
@@ -584,19 +862,10 @@ function detail(d,source,playNow=false){
   <p class="hint" id="visibilityHint"></p><button id="checkVisibility" hidden>重新核实</button>
  </section>`}
  <div class="row"><button class="primary" id="edit">${d.demo?'记录我的此刻':'编辑手记'}</button>${d.demo?'':'<button class="danger" id="del">删除</button>'}</div>`
- show(`${player(d)}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2><p>${esc(d.body)}</p>
- ${mediaActions(d)}${management}</div>`,isFilm(d))
+ show(`${player(d)}<div class="pad"><div class="meta">${esc(d.date)} · ${esc(d.cat)} ${esc(d.place)} ${d.demo?' · 示例手记':''}</div><h2>${esc(d.title)}</h2>${mediaActions(d)}<p>${esc(d.body)}</p>
+ ${management}</div>`,isFilm(d))
  window.journalMotion?.openFrom(source)
- const video=$('#content video.detail')
- if(video)detailCover(video,d.img,playNow)
- if($('#stream')){
-  if(user)bindCloudPlayer(d,playNow&&!video)
-  else bindVisitorPlayer(d)
- }
- if(playNow&&video)playRequested(video,text=>{
-  if(!video.isConnected||!modal.open)return
-  if(text)notice(text)
- },()=>{if(video.isConnected&&modal.open)notice('视频未能播放，请检查文件或作品链接。')})
+ if(isFilm(d))detailCover(d,playNow)
  if(!user)return
  $('#edit').onclick=()=>{if(activeOwner(user))edit(d.demo?{cat:d.cat}:d)}
  if(d.demo)return
@@ -651,12 +920,20 @@ const thoughts=(()=>{
   ['又一排白浪。','鞋尖差点湿了。'],
   ['山那边亮了一盏灯。','这儿风小些。']
  ]
- let timer,nextDrop=0
+ const guestLines={
+  scene:[['山替你挡一会儿风','这片湖，陪你静一静'],['给你留了半边晚霞','海风也想陪你坐坐'],['天慢慢暗，咱慢慢走','那盏灯为你亮着']],
+  drop:[['从这儿看，天更宽了','这儿的风轻一些'],['一起听浪吧','浪花也跟过来了'],['这里离星星近些','坐这儿看山也好']],
+  linger:['不说话也好，我在呢'],
+  posted:['谢谢你留下一笔风景','风收下了这份心意','这里多了一点暖意']
+ }
+ const guest=()=>document.body.dataset.role==='visitor'
+ const turns=new Map()
+ let timer,nextDrop=0,idle,lingered=false,ready=false,inView=true,kindNow=''
  const visible=()=>layer.classList.contains('visible')
- const allowed=()=>!document.hidden&&!hero.hidden&&!xiaoshi.hidden&&!modal.open&&
+ const allowed=()=>inView&&!document.hidden&&!hero.hidden&&!xiaoshi.hidden&&!modal.open&&
   !xiaoshi.classList.contains('dragging')&&!quickText.matches(':focus,:not(:placeholder-shown)')
  function hide(){
-  clearTimeout(timer)
+  clearTimeout(timer);kindNow=''
   layer.classList.remove('visible')
   layer.textContent=''
  }
@@ -688,20 +965,59 @@ const thoughts=(()=>{
   }
   return false
  }
+ // A separate one-shot timer measures a quiet stay, not the slideshow clock.
+ function stay(){
+  clearTimeout(idle)
+  if(!ready||!guest()||lingered||!allowed()||coverPaused())return
+  idle=setTimeout(()=>{if(!kindNow&&!coverPaused())queue('linger',0)},60000)
+ }
  function queue(kind,delay){
   hide()
   if(!allowed()||kind==='drop'&&performance.now()<nextDrop)return
+  const visitor=guest()
+  if(visitor){
+   if(!guestLines[kind])return
+   if(kind==='scene')delay=1500
+   if(kind==='drop')delay=500
+   if(kind!=='linger')stay()
+  }
+  kindNow=kind
   timer=setTimeout(()=>{
-   if(!allowed())return
-   layer.textContent=kind==='saved'?'记下了':lines[slide][kind==='drop'?1:0]
-   if(!fit()){hide();return}
+   if(!allowed()||visitor!==guest())return hide()
+   if(visitor){
+    const local=kind==='scene'||kind==='drop'
+    const pool=local?guestLines[kind][slide]:guestLines[kind],key=local?kind+slide:kind
+    const turn=turns.get(key)||0
+    layer.textContent=pool[turn%pool.length]
+    if(!fit())return hide()
+    turns.set(key,turn+1)
+    if(kind==='linger')lingered=true
+   }else{
+    layer.textContent=kind==='saved'?'记下了':lines[slide][kind==='drop'?1:0]
+    if(!fit())return hide()
+   }
    layer.classList.add('visible')
    if(kind==='drop')nextDrop=performance.now()+10000
-   timer=setTimeout(hide,kind==='saved'?1800:3000)
+   timer=setTimeout(hide,visitor?4600:kind==='saved'?1800:3000)
   },delay)
  }
- for(const event of ['focus','input'])quickText.addEventListener(event,hide)
- return {queue,hide,visible,reflow(){if(visible()&&(!allowed()||!fit()))hide()}}
+ function arrive(){
+  hide();nextDrop=0;stay()
+  if(ready)queue('scene',1200)
+ }
+ document.addEventListener('DOMContentLoaded',()=>{ready=true;arrive()},{once:true})
+ addEventListener('shimei-role',()=>queueMicrotask(arrive))
+ for(const event of ['focus','input'])quickText.addEventListener(event,()=>{hide();stay()})
+ quickText.addEventListener('blur',stay)
+ addEventListener('scroll',()=>{if(guest()){hide();stay()}},{passive:true})
+ document.addEventListener('visibilitychange',stay)
+ if(window.IntersectionObserver)new IntersectionObserver(([entry])=>{
+  inView=entry.isIntersecting
+  if(!inView)hide()
+  stay()
+ }).observe(xiaoshi)
+ return {queue,hide,visible,stay,auto(){if(!guest()||!['posted','linger'].includes(kindNow))hide()},
+  reflow(){if(visible()&&(!allowed()||!fit()))hide()}}
 })()
 // Keep the original CSS docking spot until the first real drag. Store a fraction
 // of the usable cover, not a viewport coordinate or a journal field.
@@ -710,7 +1026,7 @@ const travelerPosition=(()=>{
  // Bind to the button rather than the hero so the rest of the scenery stays swipeable.
  const clamp=(n,max)=>Math.max(0,Math.min(n,max))
  const storageKey=()=>`shimei-companion-v94-${phoneCover.matches?'phone':'wide'}`
- let drag=null,ignoreUntil=0,frame=0,position=null,landingTimer,firstVisit=true
+ let drag=null,ignoreUntil=0,frame=0,position=null,landingTimer
  function remember(value){
   position=value
   try{if(value)localStorage.setItem(storageKey(),JSON.stringify(value));else localStorage.removeItem(storageKey())}catch{}
@@ -824,6 +1140,7 @@ const travelerPosition=(()=>{
   e.preventDefault();stopLanding();thoughts.hide()
   const amount=e.shiftKey?36:12
   remember(place(zone,zone.b.left-zone.left+step[0]*amount,zone.b.top-zone.top+step[1]*amount,true))
+  if(position&&document.body.dataset.role==='visitor')thoughts.queue('drop',500)
  })
  addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){e.preventDefault();cancel()}})
  xiaoshi.addEventListener('blur',()=>{if(drag)cancel()})
@@ -837,9 +1154,9 @@ const travelerPosition=(()=>{
   for(const el of [stage,xiaoshi,$('header'),$('.slides'),$('#verse'),$('.coverActions'),$('#mistLines'),$('#xiaoshiThought')])observer.observe(el)
  }
  const visibility=new MutationObserver(()=>{
+  thoughts.stay()
   if(hero.hidden||xiaoshi.hidden||modal.open){cancel();return}
   schedule()
-  if(firstVisit){firstVisit=false;thoughts.queue('scene',1200)}
  })
  for(const el of [hero,xiaoshi])visibility.observe(el,{attributes:true,attributeFilter:['hidden']})
  visibility.observe(modal,{attributes:true,attributeFilter:['open']})
@@ -858,7 +1175,8 @@ function acknowledgeEntry(){
  companionTimer=setTimeout(resetCompanion,4000)
 }
 xiaoshi.onclick=()=>{
- if(blocked()||xiaoshi.hidden||$('#hero').hidden||modal.open)return
+ if(xiaoshi.hidden||$('#hero').hidden||modal.open)return
+ if(blocked()){quickText.focus();return}
  resetCompanion()
  // Give showModal a return target even in browsers that don't focus on tap.
  xiaoshi.focus({preventScroll:true})
@@ -931,6 +1249,7 @@ function edit(d={},{scene}={}){
  function updateVideo(){
   screen.hidden=!video;$('#detach').hidden=!clip
   $('#pickText').textContent=video?'更换视频 · '+clock(duration)+' · '+(video.size/1048576).toFixed(1)+' MB':clip?'重新添加原片':'＋ 选择本地视频'
+  if(img)screen.poster=img;else screen.removeAttribute('poster')
   if(video)screen.src=localUrl(video)
   else{screen.removeAttribute('src');screen.load();release()}
  }
@@ -951,7 +1270,11 @@ function edit(d={},{scene}={}){
   finally{lock.forEach(b=>b.disabled=false);movie.value='';if(editing())updateVideo()}
  }
  f.elements.cat.onchange=()=>{f.elements.custom.hidden=!!f.elements.cat.value;f.elements.custom.required=!f.elements.cat.value}
- function preview(){if(img)$('#preview').src=img;else $('#preview').removeAttribute('src');$('#remove').hidden=!img}
+ function preview(){
+  if(img)$('#preview').src=screen.poster=img
+  else{$('#preview').removeAttribute('src');screen.removeAttribute('poster')}
+  $('#remove').hidden=!img
+ }
  preview();$('#remove').onclick=()=>{file.value='';img='';preview()}
  file.onchange=async()=>{
   if(!file.files.length||!editing())return
@@ -1216,204 +1539,103 @@ const filmPreviews=(()=>{
  }
  function repaint(item){
   if(current?.item===item&&item.cover.classList.contains('previewing')){
-   paintEdges(item,current.video)
+   paintEdges(item,current.player.view.video)
   }else if(item.poster?.naturalWidth)paintEdges(item,item.poster)
   else if(item.edges)item.edges.hidden=true
  }
+ function progress(item,v){
+  if(current?.item!==item||current.player.view.video!==v||!current.player.view.shown)return
+  paintEdges(item,v)
+  const seek=item.seek,duration=v.duration
+  if(!Number.isFinite(duration)||duration<=0){seek.hidden=true;return}
+  if(seek.hidden)positionSeek(item)
+  seek.hidden=false
+  seek.max=duration
+  if(!item.dragging)seek.value=v.currentTime
+  seek.style.setProperty('--played',100*Number(seek.value)/duration+'%')
+  seek.setAttribute('aria-valuetext',clock(seek.value)+' / '+clock(duration))
+ }
  function reflect(item){
-  const active=current?.item===item
-  const audible=active&&!current.video.muted
-  const playing=active&&!current.video.paused
+  const view=current?.item===item?current.player.view:null
+  const v=view?.video,playing=view?.phase==='playing',busy=view?.phase==='loading'
+  const audible=!!v&&!v.muted
+  if(view){
+   document.documentElement.toggleAttribute('data-film-audio',audible&&!v.paused)
+   if(view.phase==='error'||view.phase==='blocked')item.blocked=true
+   else if(busy||playing)item.blocked=false
+   if(view.phase==='error')item.hint.textContent=unavailableFilm
+   else if(busy||playing)item.hint.textContent=''
+  }
   item.sound.setAttribute('aria-pressed',String(audible))
   item.sound.title=audible?'关闭声音':'打开声音'
-  const manualOnly=reduced.matches||navigator.connection?.saveData||!observer
-  const paused=item.manual||item.blocked||(active?current.denied:manualOnly)
-  item.cover.setAttribute('aria-label',(playing?'暂停预览':'播放预览')+' · '+item.d.title)
-  item.cover.classList.toggle('pausedFrame',!playing&&!!paused)
+  const label=playing||busy?'暂停预览':item.hint.textContent?'重试播放':'播放预览'
+  item.cover.setAttribute('aria-label',label+' · '+item.d.title)
+  item.cover.classList.toggle('pausedFrame',!playing&&!busy&&!item.hint.textContent)
   item.article.classList.toggle('isPlaying',playing)
+  if(!view?.shown){item.seek.hidden=true;repaint(item);return}
+  if(!v.ontimeupdate)v.ontimeupdate=v.ondurationchange=v.onseeked=()=>progress(item,v)
+  progress(item,v)
  }
  function stop(){
   clearTimeout(timer)
   if(!current)return
-  const {item,video,url}=current
-  clearTimeout(current.deadline)
+  const {item,player}=current
   current=null
-  video.pause()
-  video.remove()
-  video.removeAttribute('src')
-  video.load()
-  if(url)URL.revokeObjectURL(url)
-  item.seek.hidden=true
-  item.cover.classList.remove('previewing')
-  repaint(item)
+  item.dragging=false
+  player.dispose()
   document.documentElement.removeAttribute('data-film-audio')
-  reflect(item)
  }
- function allowed(){return !document.hidden&&!modal.open&&!locked()}
- function audioState(){
-  if(!current)return
-  const v=current.video
-  document.documentElement.toggleAttribute('data-film-audio',!v.muted&&!v.paused)
-  reflect(current.item)
- }
- function failed(session){
-  if(session!==current)return
-  const {item,user}=session
+ const allowed=()=>!document.hidden&&!modal.open
+ function start(item,audible=false){
+  if(!allowed()||!item.cover.isConnected||!inFilmView(item.cover))return
   stop()
-  if(!user&&!item.retried&&navigator.onLine!==false){
-   item.retried=true
-   timer=setTimeout(choose,650)
-   return
-  }
-  item.blocked=true
-  reflect(item)
-  if(user)notice('预览暂时无法播放，可点简介查看原片')
-  choose()
+  const player=filmPlayer(item.d,item.cover,true,()=>reflect(item))
+  current={item,player}
+  player.start({audible})
  }
- function play(session){
-  const {video,item}=session
-  video.play().catch(e=>{
-   if(session!==current||item.manual)return
-   if(!video.muted){
-    video.muted=true
-    audioState()
-    notice('浏览器已静音，请再点一次喇叭')
-    play(session)
-   }else if(e.name==='NotAllowedError'){
-    clearTimeout(session.deadline)
-    session.denied=true
-    if(session.user)notice('浏览器未允许播放，请检查网站播放权限')
-    reflect(item)
-   }else failed(session)
-  })
- }
- async function start(item,audible=false,user=false){
-  stop()
-  if(!allowed()||!item.cover.isConnected)return
-  const video=document.createElement('video')
-  item.manual=false
-  item.blocked=false
-  const session=current={item,video,user}
-  session.deadline=setTimeout(()=>failed(session),15000)
-  const {d,cover}=item
-  video.className='filmPreview'
-  video.setAttribute('aria-hidden','true')
-  video.setAttribute('webkit-playsinline','')
-  video.setAttribute('x5-playsinline','')
-  video.playsInline=true
-  video.setAttribute('playsinline','')
-  video.defaultMuted=true
-  video.muted=!audible
-  video.loop=true
-  video.disablePictureInPicture=true
-  video.preload='auto'
-  const seek=item.seek
-  function progress(){
-   if(current!==session)return
-   if(cover.classList.contains('previewing'))paintEdges(item,video)
-   const duration=video.duration
-   if(!Number.isFinite(duration)||duration<=0){seek.hidden=true;return}
-   seek.max=duration
-   seek.value=video.currentTime
-   seek.style.setProperty('--played',100*video.currentTime/duration+'%')
-   seek.setAttribute('aria-valuetext',clock(video.currentTime)+' / '+clock(duration))
-   if(cover.classList.contains('previewing'))seek.hidden=false
-  }
-  if(d.img)video.poster=d.img
-  watchFrames(video,()=>{
-   if(session!==current)return
-   cover.classList.remove('previewing')
-   repaint(item)
-  },()=>{
-   if(session!==current)return
-   cover.classList.add('previewing')
-   positionSeek(item)
-   progress()
-  })
-  video.ontimeupdate=video.ondurationchange=video.onseeked=progress
-  video.onplaying=()=>{
-   if(session!==current)return
-   clearTimeout(session.deadline)
-   session.denied=false
-   item.retried=false
-   audioState()
-  }
-  video.onvolumechange=video.onplay=video.onpause=()=>{if(session===current)audioState()}
-  video.onerror=()=>failed(session)
-  cover.append(video)
-  reflect(item)
-  try{
-   let src
-   if(d.video)src=session.url=URL.createObjectURL(d.video)
-   else if(directFilm(d))src=d.link
-   else{
-    const uid=account.id
-    const signed=unwrap(await films.createSignedUrl(clipPath(uid,d.clip),3600))
-    if(current!==session)return
-    if(account?.id!==uid||!allowed()){stop();return}
-    src=signed.signedUrl
-   }
-   video.src=src
-   session.ready=true
-   play(session)
-  }catch{failed(session)}
- }
+ const visible=new Set()
  function choose(){
   clearTimeout(timer)
-  if(!allowed()){stop();return}
-  if(current&&observer&&current.item.ratio<.12)stop()
-  if(reduced.matches||navigator.connection?.saveData)return
-  // More than one landscape video can be fully visible on a phone.
-  // Prefer the one nearest the centre, with a small margin to prevent flicker.
+  if(!allowed())return stop()
+  if(current&&(!current.player.valid()||!current.player.visible()||observer&&current.item.ratio<.12))stop()
+  if(reduced.matches||navigator.connection?.saveData||!observer)return
+  // Two landscape covers can both be fully visible; prefer the one nearest
+  // the centre, without jumping back and forth around a one-pixel boundary.
   function distance(item){
    const rect=item.cover.getBoundingClientRect()
    return Math.abs(rect.top+rect.height/2-innerHeight/2)
   }
   let next,nearest=Infinity
-  for(const item of entries.values()){
-   if(item.ratio<.32||item.blocked)continue
+  for(const item of visible){
+   if(item.ratio<.32)continue
    const offset=distance(item)
    if(offset<nearest){nearest=offset;next=item}
   }
   if(!next)return
   if(current){
    const active=current.item
-   if(active===next||active.ratio>=.32&&distance(active)<nearest+42)return
-   if(next.manual)stop()
+   if(active===next||active.dragging||active.ratio>=.32&&distance(active)<nearest+42)return
   }
-  if(next.manual)return
-  timer=setTimeout(()=>start(next),130)
+  if(next.mark.manual||next.blocked)return stop()
+  timer=setTimeout(()=>{if(!next.mark.manual&&!next.blocked&&next.ratio>=.32)start(next)},130)
  }
  const observer=window.IntersectionObserver&&new IntersectionObserver(changes=>{
   for(const change of changes){
    const item=entries.get(change.target)
    if(!item)continue
    item.ratio=change.intersectionRatio
-   if(item.ratio<.12){
-    item.blocked=false
-    item.retried=false
-   }
+   if(item.ratio>0)visible.add(item);else visible.delete(item)
   }
   choose()
- },{threshold:[0,.12,.2,.32,.4,.5,.55,.6,.7,.8,.9,1]})
- function retryVisible(e){
-  if(!allowed()||reduced.matches||navigator.connection?.saveData)return
-  if(e.target?.closest?.('button,input,a,textarea,select,video'))return
-  if(current?.denied&&current.item.ratio>=.32&&!current.item.manual){
-   current.denied=false
-   play(current)
-  }
- }
- document.addEventListener('click',retryVisible)
- document.addEventListener('keydown',e=>{if(!e.repeat)retryVisible(e)})
- window.addEventListener('online',()=>{
-  for(const item of entries.values()){item.blocked=false;item.retried=false}
-  choose()
- })
+ },{threshold:[0,.12,.32,.5,.75,1]})
+ let scrollFrame=0
+ addEventListener('scroll',()=>{
+  if(!scrollFrame&&(current||visible.size))scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;choose()})
+ },{passive:true})
  function positionSeek({cover,seek}){
   const gap=cover.offsetWidth<180?8:16
   seek.style.left=cover.offsetLeft+gap+'px'
-  seek.style.top=cover.offsetTop+cover.offsetHeight-(gap===8?26:33)+'px'
+  seek.style.top=cover.offsetTop+cover.offsetHeight-(gap===8?34:44)+'px'
   seek.style.width=Math.max(0,cover.offsetWidth-2*gap)+'px'
  }
  const sizes=window.ResizeObserver&&new ResizeObserver(changes=>{
@@ -1423,7 +1645,7 @@ const filmPreviews=(()=>{
   }
  })
  function bind(article,cover,d){
-  if(!isFilm(d)||(!d.video&&!directFilm(d)&&!(d.clip&&account)))return
+  if(!isFilm(d)||externalOnly(d)||!account&&d.clip&&!d.media_path)return
   const bar=document.createElement('div')
   bar.className='previewTools'
   bar.innerHTML='<button type="button" class="previewSound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>'
@@ -1435,42 +1657,34 @@ const filmPreviews=(()=>{
   seek.value=0
   seek.hidden=true
   seek.setAttribute('aria-label','预览进度 · '+d.title)
+  const hint=document.createElement('span')
+  hint.className='filmHint';hint.setAttribute('role','status')
+  hint.id='film-hint-'+d.id
+  cover.append(hint)
+  cover.setAttribute('aria-describedby',hint.id)
+  const item={article,d,cover,seek,hint,mark:filmPosition(d),ratio:0,sound:bar.lastElementChild}
+  seek.onpointerdown=()=>{item.dragging=true;clearTimeout(timer)}
+  seek.onpointerup=seek.onpointercancel=seek.onlostpointercapture=seek.onblur=()=>{item.dragging=false}
   seek.oninput=()=>{
    if(current?.item!==item)return
-   const v=current.video
-   if(!Number.isFinite(v.duration)||v.duration<=0)return
+   const v=current.player.view.video
+   if(!v||!Number.isFinite(v.duration)||v.duration<=0)return
    v.currentTime=Math.min(Number(seek.value),v.duration)
    seek.style.setProperty('--played',100*v.currentTime/v.duration+'%')
   }
-  const item={article,d,cover,seek,ratio:0,sound:bar.lastElementChild}
   item.poster=cover.querySelector('img')
   item.poster?.addEventListener('load',()=>repaint(item))
-  if(item.poster?.complete)repaint(item)
   item.sound.setAttribute('aria-label','预览声音 · '+d.title)
-  cover.onclick=()=>{
+  guardFilmTap(cover,()=>{
    clearTimeout(timer)
-   if(current?.item===item&&!current.ready){
-    item.manual=true
-    stop()
-    return
-   }
-   if(current?.item===item&&current.ready){
-    current.user=true
-    item.manual=!current.video.paused
-    if(item.manual)current.video.pause()
-    else {current.denied=false;play(current)}
-    audioState()
-    return
-   }
-   start(item,false,true)
-  }
-  item.sound.onclick=()=>{
-   if(current?.item!==item){start(item,true,true);return}
-   current.user=true
-   current.video.muted=!current.video.muted
-   if(current.ready&&!item.manual&&current.video.paused)play(current)
-   audioState()
-  }
+   if(current?.item===item)current.player.toggle()
+   else start(item)
+  })
+  guardFilmTap(item.sound,()=>{
+   clearTimeout(timer)
+   if(current?.item===item)current.player.sound()
+   else start(item,true)
+  })
   article.append(bar,seek)
   sizes?.observe(cover)
   reflect(item)
@@ -1481,6 +1695,20 @@ const filmPreviews=(()=>{
  document.addEventListener('visibilitychange',choose)
  window.addEventListener('pagehide',stop)
  window.addEventListener('pageshow',choose)
- reduced.addEventListener?.('change',()=>{stop();choose()})
- return {bind,reset(){stop();observer?.disconnect();sizes?.disconnect();entries.clear()}}
+ const preference=()=>{stop();choose()}
+ reduced.addEventListener?.('change',preference)
+ let saveData=navigator.connection?.saveData
+ navigator.connection?.addEventListener?.('change',()=>{
+  if(saveData===navigator.connection.saveData)return
+  saveData=navigator.connection.saveData
+  preference()
+ })
+ return {bind,stop,reset(){
+  stop();observer?.disconnect();sizes?.disconnect();entries.clear();visible.clear()
+  cancelAnimationFrame(scrollFrame);scrollFrame=0
+  if(account||feedState==='ready'){
+   const ids=new Set(items.map(d=>d.id))
+   for(const id of filmPositions.keys())if(!ids.has(id))filmPositions.delete(id)
+  }
+ }}
 })()

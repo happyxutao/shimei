@@ -8,7 +8,8 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   const ease = 'cubic-bezier(.2,.76,.18,1)'
   const period = 18
-  let muted = localStorage.getItem('shimei-quiet') === '1'
+  let muted = false
+  try{muted = localStorage.getItem('shimei-quiet') === '1'}catch{}
   let visible = true, onPage = true, frameId = 0, last = 0, elapsed = 0
   let width = 0, height = 0, haze
   const enabled = () => !reduce.matches && !muted
@@ -311,7 +312,7 @@
   }
   toggle.onclick=()=>{
     muted=!muted
-    localStorage.setItem('shimei-quiet',muted?'1':'0')
+    try{localStorage.setItem('shimei-quiet',muted?'1':'0')}catch{}
     setMode()
   }
   if(reduce.addEventListener)reduce.addEventListener('change',setMode)

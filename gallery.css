@@ -86,14 +86,21 @@ html.quiet #exhibit *{transition:none}
 .editorial .cinema .paper{align-self:center;margin:0}
 @media(max-width:570px){.editorial .paper{font-size:16px;padding:14px}}
 
-/* Film previews stay inside the cover. Controls are siblings of the detail button. */
+/* Keep a separate still above the inline video. Never hide it on image error. */
 .photo .filmPreview{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;pointer-events:none;opacity:0}
 .photo.previewing .filmPreview{opacity:1}
-.photo.previewing :is(img,.paper,.offlineLabel){display:none}
+.filmStill{position:absolute;inset:0;z-index:2;pointer-events:none;user-select:none;overflow:hidden;background:radial-gradient(ellipse at 65% 15%,#548a8b,transparent 58%),linear-gradient(150deg,#234e5d,#0d313d 80%)}
+.filmStill span{position:absolute;top:18%;left:12%;width:76%;text-align:center;color:#e2f5ee;font:500 clamp(16px,2vw,28px)/1.5 var(--song);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filmStill.hasArt span{display:none}
+.filmStill img{display:block;width:100%;height:100%;object-fit:contain}
+.photo .filmStill.hasArt{background:none}
+.photo .filmStill img,.open:hover .filmStill img{object-fit:contain;transform:none}
+.photo.previewing .filmStill,.filmFrame:not(.showStill) .filmStill{opacity:0}
+.photo .badge{z-index:3}
 /* Use the image bounds for both the full card and the timeline thumbnail. */
 .filmSeek{
  --track:linear-gradient(to right,#a4e1df,#e2fff6 var(--played,0%),#e0f4fa75 var(--played,0%),#e0f4fa55);
- position:absolute;z-index:2;height:32px;min-width:0;margin:0;padding:0;border:0;
+ position:absolute;z-index:2;height:44px;min-width:0;margin:0;padding:0;border:0;
  appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer;touch-action:pan-y
 }
 .filmSeek::-webkit-slider-runnable-track{height:3px;border-radius:8px;background:var(--track);box-shadow:0 1px 5px #001720aa}
@@ -212,8 +219,7 @@ footer .signature{display:inline-flex;align-items:center;gap:10px;color:#d9ede6}
  .editorial .filmSeek:not(:hover):not(:focus-visible)::-moz-range-track{height:2px}
 }
 @media(prefers-reduced-motion:no-preference){
- html:not(.quiet) .photo .filmPreview{transition:opacity .36s ease-out}
- html:not(.quiet) .photo.previewing img{display:block;opacity:0;transition:opacity .36s}
+ html:not(.quiet) .photo.previewing .filmStill,html:not(.quiet) .filmFrame:not(.showStill) .filmStill{transition:opacity .18s ease-out}
 }
 @media(max-width:850px){
  .archive .heading{gap:8px}
@@ -262,20 +268,48 @@ footer .signature{display:inline-flex;align-items:center;gap:10px;color:#d9ede6}
 #filters .tile7{background-position:50% 100%}
 #filters .tile8{background-position:100% 100%}
 
-/* Switch back to the cover immediately on rebuffer. Fade only into a decoded frame. */
-html:not(.quiet) .photo:not(.previewing) .filmPreview{transition:none}
-.filmFrame{position:relative;background:#05191f}
-.filmFrame>img{display:none}
-.filmFrame.showStill>img{display:block;width:100%;max-height:52dvh;object-fit:contain;pointer-events:none}
-.filmFrame.showStill video{position:absolute;inset:0;height:100%;opacity:0}
+/* The box is already reserved before a signer call or metadata arrives. */
+.filmFrame{position:relative;isolation:isolate;overflow:hidden;width:100%;aspect-ratio:16/9;max-height:52vh;max-height:52dvh;background:#0b303b}
+.filmFrame video.detail{position:absolute;inset:0;height:100%;background:transparent}
+.filmFrame.showStill video{opacity:0;pointer-events:none}
+/* Keep the video layer composited on iOS even before a first frame arrives. */
+@supports(-webkit-touch-callout:none){
+ .photo:not(.previewing) .filmPreview,.filmFrame.showStill video{opacity:.001}
+}
 .filmFrame video::-webkit-media-controls-loading-panel,.filmPreview::-webkit-media-controls-loading-panel{display:none}
+.filmTap{position:absolute;z-index:3;inset:0;width:100%;height:100%;touch-action:pan-y pinch-zoom}
+.filmTap span,.filmHint{padding:10px 18px;border-radius:26px;border:1px solid #d4fffc57;background:#062531ca;box-shadow:0 4px 16px #001e2933;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font:500 14px/1.6 var(--reader);color:#f3fffb}
+.filmTap span{display:inline-flex;align-items:center;gap:9px;min-height:44px}
+.filmTap span:before{content:"";border:7px solid transparent;border-left:11px solid currentColor;border-right:0}
+.filmTap.pending span,.filmHint:empty,.playChoices:empty{display:none}
+.filmHint{z-index:3;pointer-events:none;position:relative;max-width:90%;text-align:center}
+.filmTap:focus-visible,.previewSound:focus-visible{outline:2px solid #dcfffa;outline-offset:-3px}
+.loadingFilm:after{content:"";position:absolute;z-index:4;top:50%;left:50%;width:20px;height:20px;border:2px solid #e8fffa5c;border-top-color:#eefffd;border-radius:50%;margin:-12px;box-shadow:0 0 0 9px #05263299;pointer-events:none;background:#05263299}
+@media(prefers-reduced-motion:no-preference){.loadingFilm:after{animation:filmWait .85s linear infinite}}
+@keyframes filmWait{to{transform:rotate(1turn)}}
 
 /* The frame is the playback target. Only a paused frame carries a play glyph. */
-#cards button.photo{width:100%;isolation:isolate;transform:none;outline-offset:-3px}
-#cards button.photo.pausedFrame:after{content:"";position:absolute;z-index:2;pointer-events:none;inset:50% auto auto 50%;translate:-42% -50%;width:clamp(28px,3.4vw,48px);aspect-ratio:.87;background:#ffffffdb;clip-path:polygon(0 0,100% 50%,0 100%)}
+#cards button.photo{width:100%;isolation:isolate;transform:none;outline-offset:-3px;touch-action:pan-y pinch-zoom}
+#cards button.photo.pausedFrame:before,#cards button.photo.pausedFrame:after{content:"";position:absolute;z-index:3;pointer-events:none;inset:50% auto auto 50%;transform:translate(-50%,-50%)}
+#cards button.photo.pausedFrame:before{width:48px;height:48px;background:#062632a1;border:1px solid #e4fffa6b;border-radius:50%;box-shadow:0 4px 16px #001e2933}
+#cards button.photo.pausedFrame:after{width:15px;height:18px;margin-left:2px;background:#f3fffb;clip-path:polygon(0 0,100% 50%,0 100%)}
 #cards button.photo:focus-visible{outline:2px solid #e5fffb}
-#cards h3:has(.editFilm){width:fit-content;max-width:100%}
-#cards .editFilm{display:block;max-width:100%;text-align:left;letter-spacing:inherit;overflow-wrap:anywhere}
+#cards .cinema h3{display:flex;align-items:center;gap:12px;max-width:100%}
+#cards .editFilm{flex:none;min-width:44px;min-height:44px;color:#bde0dc;font:14px/1.5 var(--reader)}
+#cards .readFilm{min-width:0;min-height:44px}
+#cards .cinema .previewSound,#cards .cinema .heart{width:44px;height:44px}
+#cards .cinema .previewSound{touch-action:pan-y pinch-zoom}
+@media(max-width:850px){
+ #cards.timeline .cinema .open{display:block;padding:0}
+ #cards.timeline .cinema .photo{aspect-ratio:16/9}
+ #cards.timeline .cinema .previewTools{position:absolute;top:9px;left:9px;margin:0}
+ #cards.timeline .cinema .heart{top:9px;right:9px;translate:none}
+ #cards.timeline .cinema .open>.photo+div{padding:12px 16px 16px}
+}
+@media(min-width:851px){
+ .timeline .filmHint{max-width:96%;font-size:12px;padding:5px 9px}
+ .timeline .filmStill span{font-size:12px;top:4%}
+}
 #cards button.snippet{display:block;width:100%;text-align:left}
 #cards button.meta{justify-content:start}
 #cards .previewTools{padding:0;z-index:2}
